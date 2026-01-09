@@ -1,0 +1,3002 @@
+<!DOCTYPE html>
+<html lang="fr">
+<!--
+    Optimisateur de Circuit de Livraison
+    Copyright © 2026 David Heringuez
+    Tous droits réservés
+-->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Optimisateur de Circuit de Livraison</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        #map {
+            height: 600px;
+            width: 100%;
+            border-radius: 0.5rem;
+        }
+        .pac-container {
+            z-index: 10000;
+        }
+        .navigation-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.98);
+            border-radius: 16px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            padding: 20px;
+            z-index: 1000;
+            display: none;
+            backdrop-filter: blur(10px);
+        }
+        .navigation-compact {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.98);
+            border-radius: 16px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            padding: 16px;
+            z-index: 1000;
+            display: none;
+            backdrop-filter: blur(10px);
+        }
+        .pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .optimizing {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Dark Mode */
+        body.dark-mode {
+            background: linear-gradient(to bottom right, #1e293b, #0f172a);
+        }
+        .dark-mode .bg-white {
+            background-color: #1e293b !important;
+            color: #e2e8f0;
+        }
+        .dark-mode .bg-gray-50 {
+            background-color: #334155 !important;
+            color: #e2e8f0;
+        }
+        .dark-mode .bg-gray-100 {
+            background-color: #475569 !important;
+        }
+        .dark-mode .bg-gray-200 {
+            background-color: #475569 !important;
+        }
+        .dark-mode .text-gray-800 {
+            color: #e2e8f0 !important;
+        }
+        .dark-mode .text-gray-700 {
+            color: #cbd5e1 !important;
+        }
+        .dark-mode .text-gray-600 {
+            color: #94a3b8 !important;
+        }
+        .dark-mode .text-gray-500 {
+            color: #94a3b8 !important;
+        }
+        .dark-mode .border-gray-200 {
+            border-color: #475569 !important;
+        }
+        .dark-mode .border-gray-300 {
+            border-color: #475569 !important;
+        }
+        .dark-mode input, .dark-mode select, .dark-mode textarea {
+            background-color: #334155 !important;
+            color: #e2e8f0 !important;
+            border-color: #475569 !important;
+        }
+        .dark-mode #map {
+            filter: invert(90%) hue-rotate(180deg);
+        }
+        .dark-mode .shadow-2xl {
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5) !important;
+        }
+        .dark-mode .shadow-lg {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3) !important;
+        }
+        .dark-mode #apiKeyModal > div {
+            background-color: #1e293b !important;
+            color: #e2e8f0 !important;
+        }
+        
+        /* Voice Recording Animation */
+        .recording {
+            animation: recording-pulse 1.5s ease-in-out infinite;
+            background-color: #ef4444 !important;
+            color: white !important;
+        }
+        @keyframes recording-pulse {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 1;
+            }
+            50% { 
+                transform: scale(1.1);
+                opacity: 0.8;
+            }
+        }
+        #voiceBtn {
+            font-size: 1.25rem;
+            width: 2.5rem;
+            height: 2.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #batchVoiceBtn {
+            font-size: 1.25rem;
+        }
+        .dark-mode #voiceBtn:hover {
+            background-color: #475569 !important;
+        }
+        .dark-mode #batchVoiceBtn {
+            background-color: #7c3aed !important;
+        }
+        .dark-mode #batchVoiceBtn:hover {
+            background-color: #6d28d9 !important;
+        }
+        
+        /* Speed Display */
+        #headerSpeed {
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            animation: slideInRight 0.5s ease;
+        }
+        @keyframes slideInRight {
+            from {
+                opacity: 0;
+                transform: translateX(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+        .speed-slow {
+            background-color: rgba(34, 197, 94, 0.25) !important;
+            border-color: rgba(34, 197, 94, 0.5) !important;
+        }
+        .speed-medium {
+            background-color: rgba(251, 146, 60, 0.25) !important;
+            border-color: rgba(251, 146, 60, 0.5) !important;
+        }
+        .speed-fast {
+            background-color: rgba(239, 68, 68, 0.25) !important;
+            border-color: rgba(239, 68, 68, 0.5) !important;
+        }
+        #headerSpeedValue {
+            font-variant-numeric: tabular-nums;
+        }
+        @media (max-width: 768px) {
+            #headerSpeed {
+                position: fixed;
+                top: 80px;
+                right: 10px;
+                z-index: 100;
+            }
+        }
+        
+        /* Color Theme Buttons */
+        .color-theme-btn {
+            transition: all 0.3s ease;
+            border-color: #d1d5db;
+        }
+        .color-theme-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .dark-mode .color-theme-btn {
+            background-color: #374151;
+            color: #e5e7eb;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen p-6">
+    <div class="max-w-7xl mx-auto">
+        <div class="bg-white rounded-2xl shadow-2xl overflow-hidden">
+            <!-- Header -->
+            <div class="bg-gradient-to-r from-blue-600 to-indigo-600 p-6 text-white">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"></path>
+                        </svg>
+                        <div>
+                            <h1 class="text-3xl font-bold" data-i18n="app_title">Optimisateur de Circuit de Livraison</h1>
+                            <p class="text-blue-100 mt-1" data-i18n="app_subtitle">Optimisation automatique en temps réel</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <!-- DPD Badge -->
+                        <div class="bg-white/10 backdrop-blur-sm border-2 border-white/30 rounded-lg px-3 py-2 flex items-center gap-2">
+                            <svg width="30" height="30" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect width="100" height="100" rx="8" fill="white"/>
+                                <text x="50" y="70" font-family="Arial, sans-serif" font-size="40" font-weight="bold" fill="#DC0032" text-anchor="middle">DPD</text>
+                            </svg>
+                            <div class="text-left">
+                                <div class="text-xs text-white/80">Compatible</div>
+                                <div class="text-sm font-bold">DPD Scan</div>
+                            </div>
+                        </div>
+                        
+                        <div class="text-right">
+                            <div class="flex items-center gap-3">
+                                <div>
+                                    <div id="currentDate" class="text-sm text-blue-100"></div>
+                                    <div id="currentTime" class="text-2xl font-bold"></div>
+                                </div>
+                                <div id="headerSpeed" class="hidden bg-white/20 rounded-lg px-4 py-2 border-2 border-white/30">
+                                    <div class="text-xs text-blue-100">⚡ <span data-i18n="speed_label">Vitesse</span></div>
+                                    <div id="headerSpeedValue" class="text-2xl font-bold flex items-center gap-1">
+                                        <span>0</span>
+                                        <span class="text-lg">km/h</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <button onclick="showApiKeyModal()" class="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg text-sm flex items-center gap-2">
+                            ⚙️ <span data-i18n="config_title">Configuration</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- API Key Modal -->
+            <div id="apiKeyModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50" style="display: none;">
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-md w-full mx-4">
+                    <h3 class="text-xl font-bold mb-4" data-i18n="config_title">Configuration</h3>
+                    
+                    <!-- Google Maps API -->
+                    <div class="mb-6">
+                        <label class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 block" data-i18n="google_maps_api">Google Maps API</label>
+                        <input 
+                            type="text" 
+                            id="apiKeyInput" 
+                            placeholder="Votre clé API Google Maps..."
+                            data-i18n-placeholder="api_key_placeholder"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg mb-2"
+                        />
+                        <p class="text-xs text-gray-500">
+                            <span data-i18n="get_free_key">Obtenez une clé gratuite sur :</span>
+                            <a href="https://developers.google.com/maps/get-started" target="_blank" class="text-blue-600 underline">
+                                Google Cloud Console
+                            </a>
+                        </p>
+                    </div>
+
+                    <!-- Language Selection -->
+                    <div class="mb-6">
+                        <label class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 block" data-i18n="language">Langue / Language</label>
+                        <select id="languageSelect" class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white" onchange="changeLanguage(this.value)">
+                            <option value="fr">🇫🇷 Français</option>
+                            <option value="en">🇬🇧 English</option>
+                        </select>
+                    </div>
+
+                    <!-- Theme Toggle -->
+                    <div class="mb-6">
+                        <label class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 block" data-i18n="theme">Thème / Theme</label>
+                        <div class="flex gap-3">
+                            <button onclick="setTheme('light')" id="lightThemeBtn" class="flex-1 py-2 px-4 rounded-lg border-2 border-gray-300 hover:bg-gray-100 flex items-center justify-center gap-2">
+                                <span>☀️</span>
+                                <span data-i18n="light_mode">Clair</span>
+                            </button>
+                            <button onclick="setTheme('dark')" id="darkThemeBtn" class="flex-1 py-2 px-4 rounded-lg border-2 border-gray-300 hover:bg-gray-700 hover:text-white flex items-center justify-center gap-2">
+                                <span>🌙</span>
+                                <span data-i18n="dark_mode">Sombre</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Color Theme Selection -->
+                    <div class="mb-6">
+                        <label class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 block" data-i18n="color_theme">Thème de couleur / Color Theme</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="setColorTheme('blue')" id="colorBlue" class="color-theme-btn py-3 px-2 rounded-lg border-2 flex flex-col items-center gap-1">
+                                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600"></div>
+                                <span class="text-xs">Bleu</span>
+                            </button>
+                            <button onclick="setColorTheme('green')" id="colorGreen" class="color-theme-btn py-3 px-2 rounded-lg border-2 flex flex-col items-center gap-1">
+                                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-green-600 to-emerald-600"></div>
+                                <span class="text-xs">Vert</span>
+                            </button>
+                            <button onclick="setColorTheme('red')" id="colorRed" class="color-theme-btn py-3 px-2 rounded-lg border-2 flex flex-col items-center gap-1">
+                                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-red-600 to-rose-600"></div>
+                                <span class="text-xs">Rouge</span>
+                            </button>
+                            <button onclick="setColorTheme('purple')" id="colorPurple" class="color-theme-btn py-3 px-2 rounded-lg border-2 flex flex-col items-center gap-1">
+                                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-purple-600 to-violet-600"></div>
+                                <span class="text-xs">Violet</span>
+                            </button>
+                            <button onclick="setColorTheme('orange')" id="colorOrange" class="color-theme-btn py-3 px-2 rounded-lg border-2 flex flex-col items-center gap-1">
+                                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-orange-600 to-amber-600"></div>
+                                <span class="text-xs">Orange</span>
+                            </button>
+                            <button onclick="setColorTheme('cyan')" id="colorCyan" class="color-theme-btn py-3 px-2 rounded-lg border-2 flex flex-col items-center gap-1">
+                                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-600 to-sky-600"></div>
+                                <span class="text-xs">Cyan</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3">
+                        <button onclick="saveConfig()" class="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700" data-i18n="save">
+                            Sauvegarder
+                        </button>
+                        <button onclick="closeApiKeyModal()" class="flex-1 bg-gray-300 text-gray-800 py-2 rounded-lg hover:bg-gray-400" data-i18n="cancel">
+                            Annuler
+                        </button>
+                    </div>
+                    
+                    <!-- Copyright in modal -->
+                    <div class="mt-4 pt-4 border-t border-gray-200 text-center text-xs text-gray-500">
+                        <p>© 2026 <strong>David Heringuez</strong></p>
+                        <p class="mt-1">Optimisateur de Circuit de Livraison v2.0</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Camera Modal -->
+            <div id="cameraModal" class="fixed inset-0 bg-black/90 hidden items-center justify-center z-50" style="display: none;">
+                <div class="bg-white rounded-xl p-6 max-w-2xl w-full mx-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-xl font-bold">📷 Prendre une photo du colis</h3>
+                        <button onclick="closeCamera()" class="text-gray-500 hover:text-gray-700">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="relative">
+                        <video id="cameraVideo" autoplay playsinline class="w-full rounded-lg bg-black"></video>
+                        <canvas id="cameraCanvas" class="hidden"></canvas>
+                    </div>
+                    <div class="mt-4 flex gap-3">
+                        <button onclick="capturePhoto()" class="flex-1 bg-purple-600 text-white py-3 rounded-lg hover:bg-purple-700 font-semibold">
+                            📸 Capturer
+                        </button>
+                        <button onclick="closeCamera()" class="flex-1 bg-gray-300 text-gray-800 py-3 rounded-lg hover:bg-gray-400 font-semibold">
+                            Annuler
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Photo View Modal -->
+            <div id="photoModal" class="fixed inset-0 bg-black/90 hidden items-center justify-center z-50" onclick="closePhotoModal()" style="display: none;">
+                <div class="max-w-4xl max-h-screen p-4">
+                    <img id="photoModalImg" class="max-w-full max-h-screen rounded-lg shadow-2xl" />
+                </div>
+            </div>
+
+            <!-- DPD Scanner Modal -->
+            <div id="scannerModal" class="fixed inset-0 bg-black/95 hidden items-center justify-center z-50" style="display: none;">
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-3">
+                            <!-- DPD Logo -->
+                            <div class="bg-white p-2 rounded-lg shadow-md">
+                                <svg width="50" height="50" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <rect width="100" height="100" rx="8" fill="#DC0032"/>
+                                    <text x="50" y="65" font-family="Arial, sans-serif" font-size="45" font-weight="bold" fill="white" text-anchor="middle">DPD</text>
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold text-gray-800 dark:text-white">Scanner Code-Barre DPD</h3>
+                                <p class="text-xs text-gray-500">Scannez l'étiquette de livraison</p>
+                            </div>
+                        </div>
+                        <button onclick="closeScanner()" class="text-gray-500 hover:text-gray-700 text-3xl leading-none">×</button>
+                    </div>
+                    
+                    <div class="space-y-4">
+                        <!-- Scanner Type Selection -->
+                        <div class="flex gap-2 bg-gray-100 dark:bg-gray-700 p-1 rounded-lg">
+                            <button onclick="switchScanMode('camera')" id="cameraModeBtn" class="flex-1 py-2 px-4 rounded-lg bg-white dark:bg-gray-800 shadow text-sm font-medium transition">
+                                📷 Caméra
+                            </button>
+                            <button onclick="switchScanMode('file')" id="fileModeBtn" class="flex-1 py-2 px-4 rounded-lg text-gray-600 dark:text-gray-400 text-sm font-medium transition hover:bg-white dark:hover:bg-gray-800">
+                                🖼️ Image
+                            </button>
+                        </div>
+                        
+                        <!-- Camera Scanner -->
+                        <div id="cameraScanner">
+                            <div id="reader" class="w-full rounded-lg overflow-hidden border-4 border-red-500 shadow-lg"></div>
+                            
+                            <!-- Camera Controls -->
+                            <div class="flex gap-2 mt-3">
+                                <button onclick="toggleFlash()" id="flashBtn" class="flex-1 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 py-2 px-4 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition text-sm font-medium">
+                                    💡 Flash
+                                </button>
+                                <button onclick="switchCamera()" id="switchCameraBtn" class="flex-1 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 py-2 px-4 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition text-sm font-medium">
+                                    🔄 Changer caméra
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <!-- File Upload Scanner -->
+                        <div id="fileScanner" class="hidden">
+                            <div class="border-4 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-8 text-center">
+                                <input type="file" id="fileInput" accept="image/*" capture="environment" class="hidden" onchange="scanFromFile(event)">
+                                <label for="fileInput" class="cursor-pointer">
+                                    <div class="text-6xl mb-4">📸</div>
+                                    <div class="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-2">Prendre une photo ou choisir une image</div>
+                                    <div class="text-sm text-gray-500">Cliquez pour prendre une photo du code-barre</div>
+                                </label>
+                            </div>
+                            <div id="filePreview" class="hidden mt-4">
+                                <img id="filePreviewImg" class="w-full rounded-lg border-2 border-gray-300" />
+                            </div>
+                        </div>
+                        
+                        <!-- Scan Result -->
+                        <div id="scanResult" class="hidden bg-green-50 dark:bg-green-900 border-2 border-green-500 rounded-lg p-4">
+                            <div class="flex items-start gap-3">
+                                <div class="text-3xl">✅</div>
+                                <div class="flex-1">
+                                    <div class="font-semibold text-green-800 dark:text-green-200 mb-2 text-lg">Code scanné avec succès !</div>
+                                    <div class="space-y-3">
+                                        <div class="bg-white dark:bg-gray-800 rounded-lg p-3">
+                                            <div class="text-xs text-gray-500 mb-1">Code-barres DPD:</div>
+                                            <div id="scannedCode" class="font-mono text-lg font-bold text-gray-800 dark:text-white"></div>
+                                        </div>
+                                        <div class="bg-white dark:bg-gray-800 rounded-lg p-3">
+                                            <div class="text-xs text-gray-500 mb-1">Adresse de livraison:</div>
+                                            <input type="text" id="scannedAddressInput" class="w-full px-3 py-2 border border-gray-300 rounded text-sm" placeholder="Entrez l'adresse complète..." />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Manual Input Fallback -->
+                        <div class="bg-blue-50 dark:bg-blue-900 rounded-lg p-4">
+                            <div class="flex items-start gap-2 mb-3">
+                                <span class="text-xl">💡</span>
+                                <div class="text-sm text-gray-700 dark:text-gray-300">
+                                    <strong>Problème de scan ?</strong> Entrez le numéro de colis manuellement
+                                </div>
+                            </div>
+                            <input
+                                type="text"
+                                id="manualCodeInput"
+                                placeholder="Ex: 01234567890123"
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 mb-2"
+                            />
+                            <button onclick="processManualCode()" class="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition font-medium">
+                                Valider le code
+                            </button>
+                        </div>
+                        
+                        <!-- Instructions -->
+                        <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 text-sm text-gray-600 dark:text-gray-300">
+                            <div class="font-semibold mb-2 flex items-center gap-2">
+                                <span>📋</span>
+                                <span>Conseils pour un scan optimal:</span>
+                            </div>
+                            <ul class="list-disc list-inside space-y-1 text-xs">
+                                <li>Placez le code-barre au centre du cadre rouge</li>
+                                <li>Maintenez le téléphone stable à 10-15cm</li>
+                                <li>Assurez un bon éclairage (utilisez le flash si nécessaire)</li>
+                                <li>Le scan se fait automatiquement</li>
+                                <li>Compatible avec codes-barres 1D et QR codes</li>
+                            </ul>
+                        </div>
+                        
+                        <!-- Action Buttons -->
+                        <div class="flex gap-3 pt-2">
+                            <button onclick="addScannedDelivery()" id="addScannedBtn" disabled class="flex-1 bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 transition disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold shadow-lg">
+                                ✓ Ajouter cette livraison
+                            </button>
+                            <button onclick="closeScanner()" class="px-6 py-3 bg-gray-300 dark:bg-gray-600 text-gray-700 dark:text-white rounded-lg hover:bg-gray-400 dark:hover:bg-gray-500 transition font-medium">
+                                Annuler
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 p-6">
+                <!-- Left Panel -->
+                <div class="lg:col-span-1 space-y-6">
+                    <!-- Starting Point -->
+                    <div class="bg-gradient-to-br from-orange-50 to-yellow-50 rounded-xl p-5 border-2 border-orange-200">
+                        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path>
+                            </svg>
+                            <span data-i18n="starting_point">Point de départ</span>
+                        </h2>
+                        <div class="space-y-3">
+                            <input
+                                type="text"
+                                id="depotInput"
+                                data-i18n-placeholder="starting_point_placeholder"
+                                placeholder="Votre adresse de départ..."
+                                class="w-full px-4 py-3 border-2 border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                            />
+                            <button
+                                onclick="changeDepot()"
+                                class="w-full bg-orange-600 text-white py-2 rounded-lg hover:bg-orange-700 transition flex items-center justify-center gap-2 font-medium"
+                            >
+                                <span>🏠</span>
+                                <span data-i18n="set_as_start">Définir comme départ</span>
+                            </button>
+                            <div id="currentDepot" class="text-xs text-gray-600 bg-white rounded-lg p-2 flex items-center gap-2">
+                                <span class="font-semibold" data-i18n="current_depot">Actuel:</span>
+                                <span id="depotAddress">Paris, France</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Add Multiple -->
+                    <div class="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-5 border-2 border-blue-200">
+                        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                            </svg>
+                            Ajouter une livraison
+                        </h2>
+                        
+                        <!-- DPD Scanner Button -->
+                        <button onclick="openScanner()" class="w-full bg-gradient-to-r from-red-600 to-red-700 text-white py-3 px-4 rounded-lg hover:from-red-700 hover:to-red-800 transition-all shadow-lg mb-4 flex items-center justify-center gap-3 font-semibold">
+                            <!-- DPD Logo SVG -->
+                            <svg width="40" height="40" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect width="100" height="100" rx="8" fill="white"/>
+                                <path d="M20 30 L35 30 C45 30 50 35 50 45 C50 55 45 60 35 60 L20 60 Z" fill="#DC0032"/>
+                                <path d="M45 30 L60 30 C70 30 75 35 75 45 C75 55 70 60 60 60 L45 60 Z" fill="#DC0032"/>
+                                <path d="M65 30 L80 30 L80 45 C80 55 75 60 65 60 L65 30 Z" fill="#DC0032"/>
+                                <circle cx="27" cy="45" r="5" fill="white"/>
+                                <circle cx="52" cy="45" r="5" fill="white"/>
+                                <rect x="65" y="40" width="15" height="10" fill="white"/>
+                            </svg>
+                            <div class="flex flex-col items-start">
+                                <span class="text-lg">Scanner Code-Barre DPD</span>
+                                <span class="text-xs opacity-90">Scan rapide et automatique</span>
+                            </div>
+                            <svg class="w-6 h-6 ml-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path>
+                            </svg>
+                        </button>
+                        
+                        <div class="relative mb-3">
+                            <div class="absolute inset-0 flex items-center">
+                                <div class="w-full border-t border-gray-300"></div>
+                            </div>
+                            <div class="relative flex justify-center text-sm">
+                                <span class="px-2 bg-blue-50 text-gray-500">ou saisie manuelle</span>
+                            </div>
+                        </div>
+                        
+                        <div class="space-y-3">
+                            <input
+                                type="text"
+                                id="packageId"
+                                placeholder="ID Colis (ex: COL-12345)"
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                            />
+                            <select
+                                id="prioritySelect"
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white"
+                            >
+                                <option value="normal">⚪ Priorité Normale</option>
+                                <option value="high">🔴 Priorité Haute</option>
+                                <option value="low">🟢 Priorité Basse</option>
+                            </select>
+                            
+                            <!-- Photo Section -->
+                            <div class="bg-white rounded-lg p-3 border border-gray-300">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-sm font-semibold text-gray-700">📷 Photo du colis</span>
+                                    <button onclick="openCamera()" class="text-xs bg-purple-600 text-white px-3 py-1 rounded hover:bg-purple-700">
+                                        Prendre photo
+                                    </button>
+                                </div>
+                                <div id="photoPreview" class="hidden">
+                                    <img id="photoImg" class="w-full h-32 object-cover rounded-lg" />
+                                    <button onclick="removePhoto()" class="text-xs text-red-500 hover:text-red-700 mt-1">
+                                        🗑️ Supprimer
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="relative">
+                                <input
+                                    type="text"
+                                    id="addressInput"
+                                    placeholder="Adresse de livraison..."
+                                    class="w-full px-4 py-3 pr-24 border-2 border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                />
+                                <button 
+                                    id="scanBtn"
+                                    onclick="openScanner()"
+                                    class="absolute right-14 top-1/2 transform -translate-y-1/2 p-2 rounded-lg hover:bg-gray-100 transition"
+                                    title="Scanner code-barres DPD"
+                                >
+                                    📷
+                                </button>
+                                <button 
+                                    id="voiceBtn"
+                                    onclick="toggleVoiceInput()"
+                                    class="absolute right-2 top-1/2 transform -translate-y-1/2 p-2 rounded-lg hover:bg-gray-100 transition"
+                                    title="Reconnaissance vocale"
+                                >
+                                    🎤
+                                </button>
+                            </div>
+                            <div id="voiceStatus" class="hidden text-xs text-center py-2 bg-red-50 text-red-600 rounded-lg">
+                                <span class="inline-block w-2 h-2 bg-red-500 rounded-full mr-2 animate-pulse"></span>
+                                <span data-i18n="listening">Écoute en cours... Parlez maintenant</span>
+                            </div>
+                            <button
+                                onclick="addDeliveryManual()"
+                                data-color="primary"
+                                class="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition flex items-center justify-center gap-2 font-medium"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                                </svg>
+                                Ajouter la livraison
+                            </button>
+                            <div class="flex items-center gap-2 text-sm text-gray-600 bg-white rounded-lg p-3">
+                                <svg class="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
+                                <span>Optimisation automatique activée</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Optimization Zone -->
+                    <div class="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-5 border-2 border-green-200">
+                        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                            </svg>
+                            Optimisation du trajet
+                        </h2>
+                        <div class="space-y-3">
+                            <div class="flex items-center gap-3 bg-white rounded-lg p-3">
+                                <input type="checkbox" id="returnToDepot" checked class="w-4 h-4 text-green-600 rounded">
+                                <label for="returnToDepot" class="text-sm text-gray-700">Retour au dépôt à la fin</label>
+                            </div>
+                            <div class="flex items-center gap-3 bg-white rounded-lg p-3">
+                                <input type="checkbox" id="usePriority" checked class="w-4 h-4 text-green-600 rounded">
+                                <label for="usePriority" class="text-sm text-gray-700">Respecter les priorités</label>
+                            </div>
+                            <div class="text-xs text-gray-600 bg-yellow-50 rounded-lg p-2 border border-yellow-200">
+                                💡 Les livraisons prioritaires seront traitées en premier, puis l'itinéraire est optimisé par distance
+                            </div>
+                            <button
+                                onclick="manualOptimize()"
+                                data-color="primary"
+                                class="w-full bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 transition flex items-center justify-center gap-2 font-semibold"
+                            >
+                                <svg class="w-5 h-5 optimizing-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                                </svg>
+                                Réoptimiser maintenant
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Route Order Display -->
+                    <div id="routeOrderPanel" class="bg-gradient-to-br from-purple-50 to-pink-50 rounded-xl p-5 border-2 border-purple-200 hidden">
+                        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                            </svg>
+                            Ordre de passage optimisé
+                        </h2>
+                        <div id="routeOrderList" class="space-y-2 max-h-64 overflow-y-auto"></div>
+                    </div>
+
+                    <!-- Batch Import -->
+                    <div class="bg-gray-50 rounded-xl p-5 border border-gray-200">
+                        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                            </svg>
+                            Import en lot
+                        </h2>
+                        <textarea
+                            id="batchAddresses"
+                            placeholder="Collez plusieurs adresses (une par ligne)&#10;Exemple:&#10;123 Rue de Paris, 75001&#10;45 Avenue Victor Hugo, 75016&#10;8 Boulevard Saint-Michel, 75005"
+                            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 resize-none h-32"
+                        ></textarea>
+                        <div class="flex gap-2 mt-3">
+                            <button
+                                onclick="importBatchAddresses()"
+                                data-color="secondary"
+                                class="flex-1 bg-indigo-600 text-white py-3 rounded-lg hover:bg-indigo-700 transition flex items-center justify-center gap-2 font-medium"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                                </svg>
+                                Importer
+                            </button>
+                            <button
+                                onclick="toggleBatchVoiceInput()"
+                                id="batchVoiceBtn"
+                                class="px-4 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition text-xl"
+                                title="Dicter plusieurs adresses"
+                            >
+                                🎤
+                            </button>
+                        </div>
+                        <div id="batchVoiceStatus" class="hidden text-xs text-center py-2 mt-2 bg-red-50 text-red-600 rounded-lg">
+                            <span class="inline-block w-2 h-2 bg-red-500 rounded-full mr-2 animate-pulse"></span>
+                            <span data-i18n="batch_listening">Dictez les adresses, dites "suivant" pour passer à la suivante</span>
+                        </div>
+                    </div>
+
+                    <!-- Route Name and Navigation -->
+                    <div id="navigationSection" class="bg-gradient-to-br from-purple-50 to-pink-50 rounded-xl p-5 border-2 border-purple-200 hidden">
+                        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path>
+                            </svg>
+                            Nom de la tournée
+                        </h2>
+                        <input
+                            type="text"
+                            id="routeName"
+                            placeholder="Ex: Tournée Matin Nord, Livraisons Express..."
+                            class="w-full px-4 py-3 border-2 border-purple-300 rounded-lg focus:ring-2 focus:ring-purple-500 mb-3"
+                        />
+                        <button
+                            onclick="startNavigation()"
+                            data-color="accent"
+                            class="w-full bg-purple-600 text-white py-4 rounded-xl hover:bg-purple-700 transition flex items-center justify-center gap-2 font-semibold text-lg shadow-lg"
+                        >
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path>
+                            </svg>
+                            🧭 Démarrer Navigation GPS
+                        </button>
+                    </div>
+
+                    <button
+                        id="resetBtn"
+                        onclick="resetAll()"
+                        class="w-full bg-red-500 text-white py-3 rounded-xl hover:bg-red-600 transition"
+                    >
+                        🗑️ Tout effacer
+                    </button>
+
+                    <!-- Stats -->
+                    <div id="statsPanel" class="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-5 border border-green-200 hidden">
+                        <h3 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                            <svg id="optimizingIcon" class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path>
+                            </svg>
+                            Itinéraire optimisé
+                        </h3>
+                        <div class="space-y-2 text-sm">
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">Points de livraison:</span>
+                                <span id="pointsCount" class="font-bold text-gray-800">0</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">Distance totale:</span>
+                                <span id="totalDistance" class="font-bold text-green-600">0 km</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-600">Durée estimée:</span>
+                                <span id="estimatedTime" class="font-bold text-gray-800">0 min</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Delivery List -->
+                    <div class="bg-gray-50 rounded-xl p-5 border border-gray-200 max-h-96 overflow-y-auto">
+                        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            </svg>
+                            Points de livraison (<span id="deliveryCount">1</span>)
+                        </h2>
+                        <div id="deliveryList" class="space-y-2"></div>
+                    </div>
+                </div>
+
+                <!-- Right Panel - Google Map -->
+                <div class="lg:col-span-2">
+                    <div class="bg-gray-50 rounded-xl p-5 border border-gray-200 h-full relative">
+                        <!-- Tabs -->
+                        <div class="flex gap-2 mb-4">
+                            <button 
+                                id="mapTab"
+                                onclick="switchTab('map')"
+                                class="flex-1 py-3 rounded-lg font-semibold transition flex items-center justify-center gap-2 bg-blue-600 text-white"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path>
+                                </svg>
+                                Carte
+                            </button>
+                            <button 
+                                id="historyTab"
+                                onclick="switchTab('history')"
+                                class="flex-1 py-3 rounded-lg font-semibold transition flex items-center justify-center gap-2 bg-gray-200 text-gray-700 hover:bg-gray-300"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
+                                Historique
+                            </button>
+                        </div>
+
+                        <!-- Map Tab Content -->
+                        <div id="mapContent">
+                            <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path>
+                                </svg>
+                                Carte Google Maps
+                                <span id="gpsStatus" class="ml-auto text-xs px-2 py-1 rounded-full bg-gray-200 text-gray-600 hidden">
+                                    📡 GPS Actif
+                                </span>
+                            </h2>
+
+                            <!-- Legend -->
+                            <div id="mapLegend" class="mb-4 bg-white border border-gray-300 rounded-lg p-3 hidden">
+                                <div class="flex items-center gap-4 text-sm flex-wrap">
+                                    <span class="font-semibold text-gray-700">Légende :</span>
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-8 h-1 bg-green-500"></div>
+                                        <span class="text-gray-600">Trajet livraisons</span>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-8 h-1 bg-blue-500"></div>
+                                        <span class="text-gray-600">Retour au dépôt</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Navigation Overlay Top (Infos tournée + Actions) -->
+                            <div id="navigationOverlayTop" class="navigation-overlay">
+                                <div class="flex justify-between items-start mb-3">
+                                    <div class="flex-1">
+                                        <div class="flex items-center gap-2 mb-2">
+                                            <span class="text-sm bg-purple-600 text-white px-3 py-1 rounded-full font-semibold" id="activeRouteName2">Tournée</span>
+                                            <span class="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full font-semibold" id="navStopProgress">Arrêt 0/0</span>
+                                        </div>
+                                        <h3 class="text-xl font-bold text-gray-800" id="navInstruction2">Navigation GPS</h3>
+                                        <p class="text-sm text-gray-600 mt-1" id="navNextAddress2">--</p>
+                                    </div>
+                                    <div class="flex gap-2">
+                                        <button onclick="skipCurrentStop()" class="bg-yellow-500 text-white px-4 py-2 rounded-lg hover:bg-yellow-600 font-medium shadow-lg transition">
+                                            ⏭️ Passer
+                                        </button>
+                                        <button onclick="stopNavigation()" class="bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 font-medium shadow-lg transition">
+                                            ⏹ Arrêter
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Navigation Overlay Bottom (Stats en temps réel) -->
+                            <div id="navigationOverlayBottom" class="navigation-compact">
+                                <div class="grid grid-cols-4 gap-3">
+                                    <div class="text-center bg-blue-50 rounded-lg p-3">
+                                        <div class="text-xs text-gray-600 mb-1">Distance</div>
+                                        <div id="navDistanceRemaining2" class="text-lg font-bold text-blue-600">-- km</div>
+                                    </div>
+                                    <div class="text-center bg-green-50 rounded-lg p-3">
+                                        <div class="text-xs text-gray-600 mb-1">Temps restant</div>
+                                        <div id="navTimeRemaining2" class="text-sm font-bold text-green-600">--</div>
+                                    </div>
+                                    <div class="text-center bg-purple-50 rounded-lg p-3">
+                                        <div class="text-xs text-gray-600 mb-1">Restants</div>
+                                        <div id="navStopsRemaining2" class="text-lg font-bold text-purple-600">--</div>
+                                    </div>
+                                    <div class="text-center bg-orange-50 rounded-lg p-3">
+                                        <div class="text-xs text-gray-600 mb-1">Vitesse</div>
+                                        <div id="currentSpeed" class="text-lg font-bold text-orange-600">0 km/h</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Old Navigation Panel (Hidden but kept for compatibility) -->
+                            <div id="navigationPanel" class="navigation-panel" style="display: none !important;">
+                                <div class="flex justify-between items-start mb-4">
+                                    <div class="flex-1">
+                                        <div class="flex items-center gap-2 mb-2">
+                                            <span class="text-sm bg-purple-600 text-white px-3 py-1 rounded-full font-semibold" id="activeRouteName">Tournée</span>
+                                        </div>
+                                        <h3 class="text-2xl font-bold text-gray-800" id="navInstruction">Navigation GPS</h3>
+                                        <p class="text-gray-600 mt-1" id="navNextStop">Préparation...</p>
+                                    </div>
+                                    <div class="flex gap-2">
+                                        <button onclick="skipCurrentStop()" class="bg-yellow-500 text-white px-4 py-2 rounded-lg hover:bg-yellow-600">
+                                            ⏭️ Passer
+                                        </button>
+                                        <button onclick="stopNavigation()" class="bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600">
+                                            ⏹ Arrêter
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div class="grid grid-cols-3 gap-4 bg-gray-50 rounded-lg p-4">
+                                    <div class="text-center">
+                                        <div class="text-sm text-gray-600">Distance restante</div>
+                                        <div id="navDistanceRemaining" class="text-2xl font-bold text-blue-600">-- km</div>
+                                    </div>
+                                    <div class="text-center">
+                                        <div class="text-sm text-gray-600">Temps restant</div>
+                                        <div id="navTimeRemaining" class="text-2xl font-bold text-green-600">-- min</div>
+                                    </div>
+                                    <div class="text-center">
+                                        <div class="text-sm text-gray-600">Livraisons restantes</div>
+                                        <div id="navStopsRemaining" class="text-2xl font-bold text-purple-600">--</div>
+                                    </div>
+                                </div>
+
+                                <div class="mt-4 p-3 bg-blue-50 rounded-lg">
+                                    <div class="text-sm font-semibold text-blue-800">Prochain arrêt :</div>
+                                    <div id="navNextAddress" class="text-blue-900 mt-1">--</div>
+                                </div>
+                            </div>
+
+                            <div id="map" class="bg-white border-2 border-gray-300"></div>
+
+                        <!-- History Tab Content -->
+                        <div id="historyContent" class="hidden">
+                            <div class="flex justify-between items-center mb-4">
+                                <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                    Historique des trajets
+                                </h2>
+                                <button onclick="clearHistory()" class="text-sm bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600">
+                                    🗑️ Effacer tout
+                                </button>
+                            </div>
+                            <div id="historyList" class="space-y-3 max-h-[650px] overflow-y-auto">
+                                <!-- History items will be inserted here -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let map;
+        let markers = [];
+        let directionsService;
+        let directionsRenderer;
+        let directionsRendererReturn;
+        let autocomplete;
+        let geocoder;
+        let currentPositionMarker;
+        let watchId = null;
+        let isNavigating = false;
+        let currentStopIndex = 0;
+        let currentPosition = null;
+        let optimizeTimeout = null;
+        let depotAutocomplete;
+        
+        let deliveries = [
+            { id: 1, address: 'Paris, France', lat: 48.8566, lng: 2.3522, isDepot: true, packageId: '', priority: 'normal', photo: null }
+        ];
+        let optimizedRoute = [];
+        let isOptimized = false;
+        let packageCounter = 1;
+        let skippedStops = [];
+        let routeHistory = [];
+        let currentRouteStartTime = null;
+        let currentRouteName = '';
+        let lastPosition = null;
+        let lastPositionTime = null;
+        let cameraStream = null;
+        let currentPhoto = null;
+        let currentLanguage = 'fr';
+        let currentTheme = 'light';
+        let currentColorTheme = 'blue';
+        let recognition = null;
+        let isRecording = false;
+        let batchRecognition = null;
+        let isBatchRecording = false;
+        let batchAddressList = [];
+
+        // Color Themes
+        const colorThemes = {
+            blue: {
+                name: 'Bleu / Blue',
+                header: 'from-blue-600 to-indigo-600',
+                primary: 'bg-blue-600 hover:bg-blue-700',
+                secondary: 'bg-indigo-600 hover:bg-indigo-700',
+                accent: 'bg-purple-600 hover:bg-purple-700'
+            },
+            green: {
+                name: 'Vert / Green',
+                header: 'from-green-600 to-emerald-600',
+                primary: 'bg-green-600 hover:bg-green-700',
+                secondary: 'bg-emerald-600 hover:bg-emerald-700',
+                accent: 'bg-teal-600 hover:bg-teal-700'
+            },
+            red: {
+                name: 'Rouge / Red',
+                header: 'from-red-600 to-rose-600',
+                primary: 'bg-red-600 hover:bg-red-700',
+                secondary: 'bg-rose-600 hover:bg-rose-700',
+                accent: 'bg-pink-600 hover:bg-pink-700'
+            },
+            purple: {
+                name: 'Violet / Purple',
+                header: 'from-purple-600 to-violet-600',
+                primary: 'bg-purple-600 hover:bg-purple-700',
+                secondary: 'bg-violet-600 hover:bg-violet-700',
+                accent: 'bg-fuchsia-600 hover:bg-fuchsia-700'
+            },
+            orange: {
+                name: 'Orange / Orange',
+                header: 'from-orange-600 to-amber-600',
+                primary: 'bg-orange-600 hover:bg-orange-700',
+                secondary: 'bg-amber-600 hover:bg-amber-700',
+                accent: 'bg-yellow-600 hover:bg-yellow-700'
+            },
+            cyan: {
+                name: 'Cyan / Cyan',
+                header: 'from-cyan-600 to-sky-600',
+                primary: 'bg-cyan-600 hover:bg-cyan-700',
+                secondary: 'bg-sky-600 hover:bg-sky-700',
+                accent: 'bg-blue-600 hover:bg-blue-700'
+            }
+        };
+
+        // Translations
+        const translations = {
+            fr: {
+                // Configuration
+                config_title: "Configuration",
+                google_maps_api: "Clé API Google Maps",
+                api_key_placeholder: "Votre clé API Google Maps...",
+                get_free_key: "Obtenez une clé gratuite sur :",
+                language: "Langue / Language",
+                theme: "Thème / Theme",
+                light_mode: "Clair",
+                dark_mode: "Sombre",
+                color_theme: "Thème de couleur / Color Theme",
+                save: "Sauvegarder",
+                cancel: "Annuler",
+                
+                // Header
+                app_title: "Optimisateur de Circuit de Livraison",
+                app_subtitle: "Optimisation automatique en temps réel",
+                speed_label: "Vitesse",
+                
+                // Starting Point
+                starting_point: "Point de départ",
+                starting_point_placeholder: "Votre adresse de départ...",
+                set_as_start: "Définir comme départ",
+                current_depot: "Actuel:",
+                
+                // Add Delivery
+                add_delivery: "Ajouter une livraison",
+                package_id_placeholder: "ID Colis (ex: COL-12345)",
+                priority_normal: "Priorité Normale",
+                priority_high: "Priorité Haute",
+                priority_low: "Priorité Basse",
+                package_photo: "Photo du colis",
+                take_photo: "Prendre photo",
+                delete_photo: "Supprimer",
+                address_placeholder: "Adresse de livraison...",
+                add_button: "Ajouter la livraison",
+                auto_optimization: "Optimisation automatique activée",
+                
+                // Batch Import
+                batch_import: "Import en lot",
+                batch_placeholder: "Collez plusieurs adresses (une par ligne)\nExemple:\n123 Rue de Paris, 75001\n45 Avenue Victor Hugo, 75016",
+                import_button: "Importer",
+                
+                // Optimization
+                optimization_title: "Optimisation du trajet",
+                return_to_depot: "Retour au dépôt à la fin",
+                respect_priorities: "Respecter les priorités",
+                priority_info: "💡 Les livraisons prioritaires seront traitées en premier, puis l'itinéraire est optimisé par distance",
+                reoptimize_now: "Réoptimiser maintenant",
+                
+                // Route Order
+                route_order_title: "Ordre de passage optimisé",
+                first_stop: "1ER ARRÊT",
+                
+                // Navigation
+                route_name_title: "Nom de la tournée",
+                route_name_placeholder: "Ex: Tournée Matin Nord, Livraisons Express...",
+                start_navigation: "Démarrer Navigation GPS",
+                clear_all: "Tout effacer",
+                
+                // Stats
+                results_title: "Résultats",
+                delivery_points: "Points de livraison:",
+                total_distance: "Distance totale:",
+                estimated_time: "Durée estimée:",
+                
+                // Delivery List
+                delivery_list_title: "Points de livraison",
+                
+                // Map
+                map_title: "Carte Google Maps",
+                gps_active: "GPS Actif",
+                legend: "Légende :",
+                delivery_route: "Trajet livraisons",
+                return_route: "Retour au dépôt",
+                
+                // Navigation Panel
+                navigation_gps: "Navigation GPS",
+                direction: "Direction :",
+                stop_progress: "Arrêt",
+                skip_button: "Passer",
+                stop_button: "Arrêter",
+                distance_remaining: "Distance restante",
+                time_remaining: "Temps restant",
+                stops_remaining: "Livraisons restantes",
+                current_speed: "Vitesse",
+                next_stop: "Prochain arrêt :",
+                
+                // History
+                history_title: "Historique des trajets",
+                clear_history: "Effacer tout",
+                no_history: "Aucun historique",
+                no_history_desc: "Vos trajets effectués apparaîtront ici",
+                completed: "Livraisons",
+                skipped: "Passés",
+                distance: "Distance",
+                total: "Total",
+                departure: "Départ:",
+                view_stops: "Voir les",
+                stops: "arrêts",
+                skipped_stops: "Arrêts passés:",
+                
+                // Camera
+                take_package_photo: "Prendre une photo du colis",
+                capture: "Capturer",
+                
+                // Voice
+                listening: "Écoute en cours... Parlez maintenant",
+                voice_not_supported: "Reconnaissance vocale non supportée sur ce navigateur",
+                voice_error: "Erreur de reconnaissance vocale. Veuillez réessayer.",
+                voice_no_speech: "Aucune parole détectée. Veuillez réessayer.",
+                batch_listening: "Dictez les adresses, dites 'suivant' pour passer à la suivante, 'terminé' pour finir",
+                
+                // Messages
+                confirm_clear: "Voulez-vous vraiment tout effacer ?",
+                confirm_skip: "Passer l'arrêt",
+                you_can_return: "Vous pourrez y revenir plus tard.",
+                tour_complete: "Tournée terminée !",
+                all_stops_done: "Tous les arrêts effectués !",
+                skipped_stops_count: "Arrêts passés:",
+                address_not_found: "Adresse non trouvée. Essayez une autre adresse.",
+                add_deliveries_first: "Veuillez d'abord ajouter des adresses de livraison !",
+                geolocation_not_supported: "La géolocalisation n'est pas supportée par votre navigateur",
+                no_gps_position: "Impossible d'obtenir votre position GPS. Vérifiez les permissions.",
+                arrived_at: "Vous êtes arrivé à",
+                what_to_do: "Que voulez-vous faire ?",
+                api_key_saved: "Clé API sauvegardée ! Rechargez la page pour l'activer.",
+                enter_valid_api_key: "Veuillez entrer une clé API valide",
+                enter_starting_address: "Veuillez entrer une adresse de départ",
+                add_one_address: "Ajoutez au moins une livraison pour optimiser",
+                enter_one_address: "Veuillez entrer au moins une adresse",
+                delete_route: "Supprimer ce trajet de l'historique ?",
+                delete_all_history: "Effacer tout l'historique ? Cette action est irréversible.",
+                addresses_dictated: "adresse(s) dictée(s). Voulez-vous les importer ?",
+                continue: "Continuer"
+            },
+            en: {
+                // Configuration
+                config_title: "Settings",
+                google_maps_api: "Google Maps API Key",
+                api_key_placeholder: "Your Google Maps API key...",
+                get_free_key: "Get a free key at:",
+                language: "Language / Langue",
+                theme: "Theme / Thème",
+                light_mode: "Light",
+                dark_mode: "Dark",
+                color_theme: "Color Theme / Thème de couleur",
+                save: "Save",
+                cancel: "Cancel",
+                
+                // Header
+                app_title: "Delivery Route Optimizer",
+                app_subtitle: "Real-time automatic optimization",
+                speed_label: "Speed",
+                
+                // Starting Point
+                starting_point: "Starting Point",
+                starting_point_placeholder: "Your starting address...",
+                set_as_start: "Set as start",
+                current_depot: "Current:",
+                
+                // Add Delivery
+                add_delivery: "Add Delivery",
+                package_id_placeholder: "Package ID (e.g.: PKG-12345)",
+                priority_normal: "Normal Priority",
+                priority_high: "High Priority",
+                priority_low: "Low Priority",
+                package_photo: "Package photo",
+                take_photo: "Take photo",
+                delete_photo: "Delete",
+                address_placeholder: "Delivery address...",
+                add_button: "Add delivery",
+                auto_optimization: "Automatic optimization enabled",
+                
+                // Batch Import
+                batch_import: "Batch Import",
+                batch_placeholder: "Paste multiple addresses (one per line)\nExample:\n123 Paris Street, 75001\n45 Victor Hugo Avenue, 75016",
+                import_button: "Import",
+                
+                // Optimization
+                optimization_title: "Route Optimization",
+                return_to_depot: "Return to depot at the end",
+                respect_priorities: "Respect priorities",
+                priority_info: "💡 High priority deliveries will be handled first, then the route is optimized by distance",
+                reoptimize_now: "Reoptimize now",
+                
+                // Route Order
+                route_order_title: "Optimized Route Order",
+                first_stop: "1ST STOP",
+                
+                // Navigation
+                route_name_title: "Route Name",
+                route_name_placeholder: "E.g.: Morning North Route, Express Deliveries...",
+                start_navigation: "Start GPS Navigation",
+                clear_all: "Clear all",
+                
+                // Stats
+                results_title: "Results",
+                delivery_points: "Delivery points:",
+                total_distance: "Total distance:",
+                estimated_time: "Estimated time:",
+                
+                // Delivery List
+                delivery_list_title: "Delivery Points",
+                
+                // Map
+                map_title: "Google Maps",
+                gps_active: "GPS Active",
+                legend: "Legend:",
+                delivery_route: "Delivery route",
+                return_route: "Return to depot",
+                
+                // Navigation Panel
+                navigation_gps: "GPS Navigation",
+                direction: "Direction:",
+                stop_progress: "Stop",
+                skip_button: "Skip",
+                stop_button: "Stop",
+                distance_remaining: "Distance remaining",
+                time_remaining: "Time remaining",
+                stops_remaining: "Deliveries remaining",
+                current_speed: "Speed",
+                next_stop: "Next stop:",
+                
+                // History
+                history_title: "Route History",
+                clear_history: "Clear all",
+                no_history: "No history",
+                no_history_desc: "Your completed routes will appear here",
+                completed: "Completed",
+                skipped: "Skipped",
+                distance: "Distance",
+                total: "Total",
+                departure: "Departure:",
+                view_stops: "View",
+                stops: "stops",
+                skipped_stops: "Skipped stops:",
+                
+                // Camera
+                take_package_photo: "Take a package photo",
+                capture: "Capture",
+                
+                // Voice
+                listening: "Listening... Speak now",
+                voice_not_supported: "Voice recognition not supported on this browser",
+                voice_error: "Voice recognition error. Please try again.",
+                voice_no_speech: "No speech detected. Please try again.",
+                batch_listening: "Dictate addresses, say 'next' for the next one, 'done' to finish",
+                
+                // Messages
+                confirm_clear: "Do you really want to clear everything?",
+                confirm_skip: "Skip this stop",
+                you_can_return: "You can return to it later.",
+                tour_complete: "Tour complete!",
+                all_stops_done: "All stops completed!",
+                skipped_stops_count: "Skipped stops:",
+                address_not_found: "Address not found. Try another address.",
+                add_deliveries_first: "Please add delivery addresses first!",
+                geolocation_not_supported: "Geolocation is not supported by your browser",
+                no_gps_position: "Unable to get your GPS position. Check permissions.",
+                arrived_at: "You have arrived at",
+                what_to_do: "What do you want to do?",
+                api_key_saved: "API key saved! Reload the page to activate it.",
+                enter_valid_api_key: "Please enter a valid API key",
+                enter_starting_address: "Please enter a starting address",
+                add_one_address: "Add at least one delivery to optimize",
+                enter_one_address: "Please enter at least one address",
+                delete_route: "Delete this route from history?",
+                delete_all_history: "Clear all history? This action is irreversible.",
+                addresses_dictated: "address(es) dictated. Import them?",
+                continue: "Continue"
+            }
+        };
+
+        // Horloge en temps réel
+        function updateClock() {
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('fr-FR', { 
+                hour: '2-digit', 
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            const dateString = now.toLocaleDateString('fr-FR', { 
+                weekday: 'long', 
+                day: 'numeric', 
+                month: 'long', 
+                year: 'numeric' 
+            });
+            
+            document.getElementById('currentTime').textContent = timeString;
+            document.getElementById('currentDate').textContent = dateString;
+        }
+
+        // Mettre à jour l'horloge toutes les secondes
+        setInterval(updateClock, 1000);
+        updateClock(); // Appel initial
+
+        // Language & Theme Functions
+        function changeLanguage(lang) {
+            currentLanguage = lang;
+            localStorage.setItem('language', lang);
+            applyTranslations();
+            
+            // Mettre à jour la langue de la reconnaissance vocale
+            if (recognition) {
+                recognition.lang = lang === 'fr' ? 'fr-FR' : 'en-US';
+            }
+            if (batchRecognition) {
+                batchRecognition.lang = lang === 'fr' ? 'fr-FR' : 'en-US';
+            }
+        }
+
+        function applyTranslations() {
+            const lang = translations[currentLanguage];
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (lang[key]) {
+                    el.textContent = lang[key];
+                }
+            });
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                if (lang[key]) {
+                    el.placeholder = lang[key];
+                }
+            });
+            
+            // Update priority select options
+            const prioritySelect = document.getElementById('prioritySelect');
+            if (prioritySelect) {
+                prioritySelect.innerHTML = `
+                    <option value="normal">⚪ ${lang.priority_normal}</option>
+                    <option value="high">🔴 ${lang.priority_high}</option>
+                    <option value="low">🟢 ${lang.priority_low}</option>
+                `;
+            }
+        }
+
+        function t(key) {
+            return translations[currentLanguage][key] || key;
+        }
+
+        function setTheme(theme) {
+            currentTheme = theme;
+            localStorage.setItem('theme', theme);
+            applyTheme();
+        }
+
+        function applyTheme() {
+            if (currentTheme === 'dark') {
+                document.body.classList.add('dark-mode');
+                document.getElementById('darkThemeBtn').classList.add('bg-blue-600', 'text-white', 'border-blue-600');
+                document.getElementById('darkThemeBtn').classList.remove('border-gray-300');
+                document.getElementById('lightThemeBtn').classList.remove('bg-blue-600', 'text-white', 'border-blue-600');
+                document.getElementById('lightThemeBtn').classList.add('border-gray-300');
+            } else {
+                document.body.classList.remove('dark-mode');
+                document.getElementById('lightThemeBtn').classList.add('bg-blue-600', 'text-white', 'border-blue-600');
+                document.getElementById('lightThemeBtn').classList.remove('border-gray-300');
+                document.getElementById('darkThemeBtn').classList.remove('bg-blue-600', 'text-white', 'border-blue-600');
+                document.getElementById('darkThemeBtn').classList.add('border-gray-300');
+            }
+        }
+
+        function setColorTheme(color) {
+            currentColorTheme = color;
+            localStorage.setItem('colorTheme', color);
+            applyColorTheme();
+        }
+
+        function applyColorTheme() {
+            const theme = colorThemes[currentColorTheme];
+            
+            // Update header gradient
+            const header = document.querySelector('.bg-gradient-to-r');
+            if (header) {
+                // Remove all color classes
+                Object.values(colorThemes).forEach(t => {
+                    header.classList.remove(...t.header.split(' '));
+                });
+                // Add new color classes
+                header.classList.add(...theme.header.split(' '));
+            }
+
+            // Update all primary buttons
+            document.querySelectorAll('[data-color="primary"]').forEach(btn => {
+                Object.values(colorThemes).forEach(t => {
+                    btn.classList.remove(...t.primary.split(' '));
+                });
+                btn.classList.add(...theme.primary.split(' '));
+            });
+
+            // Update all secondary buttons
+            document.querySelectorAll('[data-color="secondary"]').forEach(btn => {
+                Object.values(colorThemes).forEach(t => {
+                    btn.classList.remove(...t.secondary.split(' '));
+                });
+                btn.classList.add(...theme.secondary.split(' '));
+            });
+
+            // Update all accent buttons
+            document.querySelectorAll('[data-color="accent"]').forEach(btn => {
+                Object.values(colorThemes).forEach(t => {
+                    btn.classList.remove(...t.accent.split(' '));
+                });
+                btn.classList.add(...theme.accent.split(' '));
+            });
+
+            // Update color theme buttons highlight
+            document.querySelectorAll('.color-theme-btn').forEach(btn => {
+                btn.classList.remove('border-blue-600', 'bg-blue-50');
+                btn.classList.add('border-gray-300');
+            });
+            const selectedBtn = document.getElementById(`color${currentColorTheme.charAt(0).toUpperCase() + currentColorTheme.slice(1)}`);
+            if (selectedBtn) {
+                selectedBtn.classList.remove('border-gray-300');
+                selectedBtn.classList.add('border-blue-600', 'bg-blue-50');
+            }
+        }
+
+        function loadPreferences() {
+            // Charger la langue
+            const savedLang = localStorage.getItem('language');
+            if (savedLang) {
+                currentLanguage = savedLang;
+                document.getElementById('languageSelect').value = savedLang;
+                applyTranslations();
+            }
+
+            // Charger le thème
+            const savedTheme = localStorage.getItem('theme');
+            if (savedTheme) {
+                currentTheme = savedTheme;
+                applyTheme();
+            }
+
+            // Charger le thème de couleur
+            const savedColorTheme = localStorage.getItem('colorTheme');
+            if (savedColorTheme) {
+                currentColorTheme = savedColorTheme;
+                applyColorTheme();
+            }
+        }
+
+        // Camera Functions
+        async function openCamera() {
+            try {
+                const modal = document.getElementById('cameraModal');
+                const video = document.getElementById('cameraVideo');
+                
+                modal.style.display = 'flex';
+                
+                cameraStream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'environment' }, // Caméra arrière sur mobile
+                    audio: false 
+                });
+                
+                video.srcObject = cameraStream;
+            } catch (error) {
+                console.error('Erreur caméra:', error);
+                alert('Impossible d\'accéder à la caméra. Vérifiez les permissions.');
+                closeCamera();
+            }
+        }
+
+        function closeCamera() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+            }
+            document.getElementById('cameraModal').style.display = 'none';
+            document.getElementById('cameraVideo').srcObject = null;
+        }
+
+        function capturePhoto() {
+            const video = document.getElementById('cameraVideo');
+            const canvas = document.getElementById('cameraCanvas');
+            const context = canvas.getContext('2d');
+            
+            // Définir la taille du canvas
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            
+            // Dessiner l'image
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            // Convertir en base64 avec compression
+            currentPhoto = canvas.toDataURL('image/jpeg', 0.7);
+            
+            // Afficher la prévisualisation
+            document.getElementById('photoImg').src = currentPhoto;
+            document.getElementById('photoPreview').classList.remove('hidden');
+            
+            closeCamera();
+        }
+
+        function removePhoto() {
+            currentPhoto = null;
+            document.getElementById('photoPreview').classList.add('hidden');
+            document.getElementById('photoImg').src = '';
+        }
+
+        function showPhotoModal(photoSrc) {
+            document.getElementById('photoModalImg').src = photoSrc;
+            document.getElementById('photoModal').style.display = 'flex';
+        }
+
+        function closePhotoModal() {
+            document.getElementById('photoModal').style.display = 'none';
+        }
+
+        // Voice Recognition Functions
+        function initVoiceRecognition() {
+            if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                console.log('Voice recognition not supported');
+                return false;
+            }
+
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+            recognition.lang = currentLanguage === 'fr' ? 'fr-FR' : 'en-US';
+
+            recognition.onstart = function() {
+                isRecording = true;
+                document.getElementById('voiceStatus').classList.remove('hidden');
+                document.getElementById('voiceBtn').classList.add('recording');
+                document.getElementById('voiceBtn').textContent = '🔴';
+            };
+
+            recognition.onresult = function(event) {
+                const transcript = event.results[0][0].transcript;
+                document.getElementById('addressInput').value = transcript;
+                stopVoiceInput();
+            };
+
+            recognition.onerror = function(event) {
+                console.error('Speech recognition error', event.error);
+                let message = translations[currentLanguage].voice_error;
+                
+                if (event.error === 'no-speech') {
+                    message = translations[currentLanguage].voice_no_speech;
+                }
+                
+                alert(message);
+                stopVoiceInput();
+            };
+
+            recognition.onend = function() {
+                stopVoiceInput();
+            };
+
+            return true;
+        }
+
+        function toggleVoiceInput() {
+            if (!recognition) {
+                if (!initVoiceRecognition()) {
+                    alert(translations[currentLanguage].voice_not_supported);
+                    return;
+                }
+            }
+
+            if (isRecording) {
+                stopVoiceInput();
+            } else {
+                startVoiceInput();
+            }
+        }
+
+        function startVoiceInput() {
+            try {
+                // Mettre à jour la langue avant de commencer
+                recognition.lang = currentLanguage === 'fr' ? 'fr-FR' : 'en-US';
+                recognition.start();
+            } catch (error) {
+                console.error('Error starting voice recognition:', error);
+                alert(translations[currentLanguage].voice_error);
+            }
+        }
+
+        function stopVoiceInput() {
+            if (recognition && isRecording) {
+                recognition.stop();
+            }
+            isRecording = false;
+            document.getElementById('voiceStatus').classList.add('hidden');
+            document.getElementById('voiceBtn').classList.remove('recording');
+            document.getElementById('voiceBtn').textContent = '🎤';
+        }
+
+        // Batch Voice Input Functions
+        function initBatchVoiceRecognition() {
+            if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                return false;
+            }
+
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            batchRecognition = new SpeechRecognition();
+            
+            batchRecognition.continuous = true;
+            batchRecognition.interimResults = false;
+            batchRecognition.maxAlternatives = 1;
+            batchRecognition.lang = currentLanguage === 'fr' ? 'fr-FR' : 'en-US';
+
+            batchRecognition.onstart = function() {
+                isBatchRecording = true;
+                batchAddressList = [];
+                document.getElementById('batchVoiceStatus').classList.remove('hidden');
+                document.getElementById('batchVoiceBtn').classList.add('recording');
+                document.getElementById('batchVoiceBtn').textContent = '🔴';
+            };
+
+            batchRecognition.onresult = function(event) {
+                const result = event.results[event.results.length - 1];
+                const transcript = result[0].transcript.trim().toLowerCase();
+                
+                // Mots clés de contrôle
+                const nextKeywords = currentLanguage === 'fr' ? ['suivant', 'suivante', 'next'] : ['next'];
+                const doneKeywords = currentLanguage === 'fr' ? ['terminé', 'fini', 'done', 'stop'] : ['done', 'finished', 'stop'];
+                
+                if (doneKeywords.some(keyword => transcript.includes(keyword))) {
+                    finishBatchVoiceInput();
+                    return;
+                }
+                
+                if (nextKeywords.some(keyword => transcript.includes(keyword))) {
+                    return; // Continuer l'écoute
+                }
+                
+                // Ajouter l'adresse à la liste
+                batchAddressList.push(result[0].transcript);
+                
+                // Ajouter visuellement dans le textarea
+                const textarea = document.getElementById('batchAddresses');
+                textarea.value = batchAddressList.join('\n');
+            };
+
+            batchRecognition.onerror = function(event) {
+                console.error('Batch speech recognition error', event.error);
+                if (event.error !== 'no-speech') {
+                    alert(translations[currentLanguage].voice_error);
+                }
+            };
+
+            batchRecognition.onend = function() {
+                if (isBatchRecording) {
+                    // Redémarrer si pas arrêté manuellement
+                    try {
+                        batchRecognition.start();
+                    } catch (e) {
+                        stopBatchVoiceInput();
+                    }
+                }
+            };
+
+            return true;
+        }
+
+        function toggleBatchVoiceInput() {
+            if (!batchRecognition) {
+                if (!initBatchVoiceRecognition()) {
+                    alert(t('voice_not_supported'));
+                    return;
+                }
+            }
+
+            if (isBatchRecording) {
+                finishBatchVoiceInput();
+            } else {
+                startBatchVoiceInput();
+            }
+        }
+
+        function startBatchVoiceInput() {
+            try {
+                batchRecognition.lang = currentLanguage === 'fr' ? 'fr-FR' : 'en-US';
+                batchRecognition.start();
+            } catch (error) {
+                console.error('Error starting batch voice recognition:', error);
+                alert(t('voice_error'));
+            }
+        }
+
+        function stopBatchVoiceInput() {
+            if (batchRecognition && isBatchRecording) {
+                isBatchRecording = false;
+                batchRecognition.stop();
+            }
+            document.getElementById('batchVoiceStatus').classList.add('hidden');
+            document.getElementById('batchVoiceBtn').classList.remove('recording');
+            document.getElementById('batchVoiceBtn').textContent = '🎤';
+        }
+
+        function finishBatchVoiceInput() {
+            stopBatchVoiceInput();
+            if (batchAddressList.length > 0) {
+                const message = `${batchAddressList.length} ${t('addresses_dictated')}`;
+                if (confirm(message)) {
+                    importBatchAddresses();
+                }
+            }
+        }
+
+        function loadApiKey() {
+            return localStorage.getItem('googleMapsApiKey') || '';
+        }
+
+        function showApiKeyModal() {
+            document.getElementById('apiKeyModal').style.display = 'flex';
+            document.getElementById('apiKeyInput').value = loadApiKey();
+            document.getElementById('languageSelect').value = currentLanguage;
+            applyTheme(); // Mettre à jour les boutons de thème
+            applyColorTheme(); // Mettre à jour les boutons de couleur
+        }
+
+        function closeApiKeyModal() {
+            document.getElementById('apiKeyModal').style.display = 'none';
+        }
+
+        function saveConfig() {
+            const key = document.getElementById('apiKeyInput').value.trim();
+            if (key) {
+                localStorage.setItem('googleMapsApiKey', key);
+            }
+            closeApiKeyModal();
+            if (key && !map) {
+                alert(currentLanguage === 'fr' ? 'Clé API sauvegardée ! Rechargez la page pour l\'activer.' : 'API key saved! Reload the page to activate it.');
+                location.reload();
+            }
+        }
+
+        function initMap() {
+            const defaultCenter = { lat: deliveries[0].lat, lng: deliveries[0].lng };
+            
+            map = new google.maps.Map(document.getElementById('map'), {
+                zoom: 12,
+                center: defaultCenter,
+                mapTypeControl: true,
+                streetViewControl: true,
+                fullscreenControl: true
+            });
+
+            directionsService = new google.maps.DirectionsService();
+            directionsRenderer = new google.maps.DirectionsRenderer({
+                map: map,
+                suppressMarkers: true,
+                polylineOptions: {
+                    strokeColor: '#10b981',
+                    strokeWeight: 4
+                }
+            });
+
+            // Renderer pour le trajet de retour (couleur différente)
+            directionsRendererReturn = new google.maps.DirectionsRenderer({
+                map: map,
+                suppressMarkers: true,
+                polylineOptions: {
+                    strokeColor: '#3b82f6', // Bleu pour le retour
+                    strokeWeight: 4,
+                    strokeOpacity: 0.7
+                }
+            });
+
+            geocoder = new google.maps.Geocoder();
+
+            const input = document.getElementById('addressInput');
+            autocomplete = new google.maps.places.Autocomplete(input, {
+                componentRestrictions: { country: ['fr'] }
+            });
+
+            autocomplete.addListener('place_changed', () => {
+                const place = autocomplete.getPlace();
+                if (place.geometry) {
+                    addDeliveryFromPlace(place);
+                }
+            });
+
+            // Autocomplete pour le dépôt
+            const depotInput = document.getElementById('depotInput');
+            depotAutocomplete = new google.maps.places.Autocomplete(depotInput, {
+                componentRestrictions: { country: ['fr'] }
+            });
+
+            depotAutocomplete.addListener('place_changed', () => {
+                const place = depotAutocomplete.getPlace();
+                if (place.geometry) {
+                    changeDepotFromPlace(place);
+                }
+            });
+
+            currentPositionMarker = new google.maps.Marker({
+                map: map,
+                icon: {
+                    path: google.maps.SymbolPath.CIRCLE,
+                    scale: 8,
+                    fillColor: '#4285F4',
+                    fillOpacity: 1,
+                    strokeColor: 'white',
+                    strokeWeight: 3
+                },
+                title: 'Votre position'
+            });
+            currentPositionMarker.setVisible(false);
+
+            // Initialiser l'affichage de l'adresse du dépôt
+            const depot = deliveries.find(d => d.isDepot);
+            if (depot) {
+                document.getElementById('depotAddress').textContent = depot.address;
+            }
+
+            updateMap();
+        }
+
+        function addDeliveryFromPlace(place) {
+            const packageId = document.getElementById('packageId').value.trim() || `COL-${packageCounter.toString().padStart(4, '0')}`;
+            const priority = document.getElementById('prioritySelect').value;
+            packageCounter++;
+            
+            const newDelivery = {
+                id: Date.now(),
+                address: place.formatted_address || place.name,
+                lat: place.geometry.location.lat(),
+                lng: place.geometry.location.lng(),
+                isDepot: false,
+                packageId: packageId,
+                priority: priority,
+                photo: currentPhoto
+            };
+            deliveries.push(newDelivery);
+            document.getElementById('addressInput').value = '';
+            document.getElementById('packageId').value = '';
+            document.getElementById('prioritySelect').value = 'normal';
+            
+            // Réinitialiser la photo
+            removePhoto();
+            
+            // Auto-optimize après un court délai
+            autoOptimize();
+        }
+
+        function addDelivery() {
+            const address = document.getElementById('addressInput').value.trim();
+            if (!address) return;
+
+            geocoder.geocode({ address: address }, (results, status) => {
+                if (status === 'OK' && results[0]) {
+                    addDeliveryFromPlace(results[0]);
+                } else {
+                    alert(t('address_not_found'));
+                }
+            });
+        }
+
+        function addDeliveryManual() {
+            addDelivery();
+        }
+
+        function changeDepot() {
+            const address = document.getElementById('depotInput').value.trim();
+            if (!address) {
+                alert(t('enter_starting_address'));
+                return;
+            }
+
+            geocoder.geocode({ address: address }, (results, status) => {
+                if (status === 'OK' && results[0]) {
+                    changeDepotFromPlace(results[0]);
+                } else {
+                    alert(t('address_not_found'));
+                }
+            });
+        }
+
+        function changeDepotFromPlace(place) {
+            const depot = deliveries.find(d => d.isDepot);
+            depot.address = place.formatted_address || place.name;
+            depot.lat = place.geometry.location.lat();
+            depot.lng = place.geometry.location.lng();
+            depot.packageId = '';
+            depot.priority = 'normal';
+            depot.photo = null;
+            
+            document.getElementById('depotInput').value = '';
+            document.getElementById('depotAddress').textContent = depot.address;
+            
+            // Recentrer la carte
+            map.setCenter({ lat: depot.lat, lng: depot.lng });
+            
+            // Ré-optimiser si des livraisons existent
+            if (deliveries.length > 1) {
+                autoOptimize();
+            } else {
+                updateUI();
+            }
+        }
+
+        function importBatchAddresses() {
+            const textarea = document.getElementById('batchAddresses');
+            const addresses = textarea.value.split('\n').filter(addr => addr.trim());
+            
+            if (addresses.length === 0) {
+                alert('Veuillez entrer au moins une adresse');
+                return;
+            }
+
+            let processed = 0;
+            const total = addresses.length;
+
+            addresses.forEach((address, index) => {
+                setTimeout(() => {
+                    geocoder.geocode({ address: address.trim() }, (results, status) => {
+                        if (status === 'OK' && results[0]) {
+                            const newDelivery = {
+                                id: Date.now() + index,
+                                address: results[0].formatted_address,
+                                lat: results[0].geometry.location.lat(),
+                                lng: results[0].geometry.location.lng(),
+                                isDepot: false,
+                                packageId: `COL-${packageCounter.toString().padStart(4, '0')}`,
+                                priority: 'normal',
+                                photo: null
+                            };
+                            packageCounter++;
+                            deliveries.push(newDelivery);
+                        }
+                        
+                        processed++;
+                        if (processed === total) {
+                            textarea.value = '';
+                            autoOptimize();
+                        }
+                    });
+                }, index * 300);
+            });
+        }
+
+        function removeDelivery(id) {
+            deliveries = deliveries.filter(d => d.id !== id);
+            autoOptimize();
+        }
+
+        function autoOptimize() {
+            // Annuler l'optimisation précédente si elle est en attente
+            if (optimizeTimeout) {
+                clearTimeout(optimizeTimeout);
+            }
+
+            // Attendre 1 seconde avant d'optimiser (pour permettre plusieurs ajouts rapides)
+            optimizeTimeout = setTimeout(() => {
+                if (deliveries.length >= 2) {
+                    const icon = document.querySelector('.optimizing-icon');
+                    if (icon) icon.classList.add('optimizing');
+                    optimizeRoute();
+                    setTimeout(() => {
+                        if (icon) icon.classList.remove('optimizing');
+                    }, 1000);
+                }
+            }, 1000);
+        }
+
+        function manualOptimize() {
+            if (deliveries.length < 2) {
+                alert(t('add_one_address'));
+                return;
+            }
+            const icon = document.querySelector('.optimizing-icon');
+            if (icon) icon.classList.add('optimizing');
+            optimizeRoute();
+            setTimeout(() => {
+                if (icon) icon.classList.remove('optimizing');
+            }, 1000);
+        }
+
+        function calculateDistance(p1, p2) {
+            const R = 6371;
+            const dLat = (p2.lat - p1.lat) * Math.PI / 180;
+            const dLng = (p2.lng - p1.lng) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                     Math.cos(p1.lat * Math.PI / 180) * Math.cos(p2.lat * Math.PI / 180) *
+                     Math.sin(dLng/2) * Math.sin(dLng/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        function optimizeRoute() {
+            const depot = deliveries.find(d => d.isDepot);
+            const stops = deliveries.filter(d => !d.isDepot);
+            const returnToDepot = document.getElementById('returnToDepot').checked;
+            const usePriority = document.getElementById('usePriority').checked;
+            
+            if (stops.length === 0) {
+                optimizedRoute = [depot];
+                isOptimized = false;
+                updateUI();
+                return;
+            }
+
+            const route = [depot];
+            
+            // Si priorités activées, trier par priorité d'abord
+            if (usePriority) {
+                // Séparer par priorité
+                const highPriority = stops.filter(s => s.priority === 'high');
+                const normalPriority = stops.filter(s => s.priority === 'normal');
+                const lowPriority = stops.filter(s => s.priority === 'low');
+                
+                // Optimiser chaque groupe séparément
+                const optimizedHigh = optimizeGroup(depot, highPriority);
+                const optimizedNormal = optimizeGroup(
+                    optimizedHigh.length > 0 ? optimizedHigh[optimizedHigh.length - 1] : depot, 
+                    normalPriority
+                );
+                const optimizedLow = optimizeGroup(
+                    optimizedNormal.length > 0 ? optimizedNormal[optimizedNormal.length - 1] : 
+                    (optimizedHigh.length > 0 ? optimizedHigh[optimizedHigh.length - 1] : depot), 
+                    lowPriority
+                );
+                
+                route.push(...optimizedHigh, ...optimizedNormal, ...optimizedLow);
+            } else {
+                // Optimisation simple par distance
+                const remaining = [...stops];
+                let current = depot;
+
+                while (remaining.length > 0) {
+                    let nearest = remaining[0];
+                    let minDist = calculateDistance(current, nearest);
+
+                    for (let i = 1; i < remaining.length; i++) {
+                        const dist = calculateDistance(current, remaining[i]);
+                        if (dist < minDist) {
+                            minDist = dist;
+                            nearest = remaining[i];
+                        }
+                    }
+
+                    route.push(nearest);
+                    remaining.splice(remaining.indexOf(nearest), 1);
+                    current = nearest;
+                }
+            }
+
+            if (returnToDepot) {
+                route.push(depot);
+            }
+            
+            optimizedRoute = route;
+            isOptimized = true;
+
+            if (optimizedRoute.length > 1) {
+                if (returnToDepot && optimizedRoute.length > 2) {
+                    // Trajet aller (vert) : du dépôt jusqu'au dernier arrêt
+                    const waypointsGo = optimizedRoute.slice(1, -2).map(d => ({
+                        location: { lat: d.lat, lng: d.lng },
+                        stopover: true
+                    }));
+
+                    const requestGo = {
+                        origin: { lat: optimizedRoute[0].lat, lng: optimizedRoute[0].lng },
+                        destination: { lat: optimizedRoute[optimizedRoute.length - 2].lat, lng: optimizedRoute[optimizedRoute.length - 2].lng },
+                        waypoints: waypointsGo,
+                        travelMode: 'DRIVING'
+                    };
+
+                    // Trajet retour (bleu) : du dernier arrêt au dépôt
+                    const requestReturn = {
+                        origin: { lat: optimizedRoute[optimizedRoute.length - 2].lat, lng: optimizedRoute[optimizedRoute.length - 2].lng },
+                        destination: { lat: optimizedRoute[0].lat, lng: optimizedRoute[0].lng },
+                        waypoints: [],
+                        travelMode: 'DRIVING'
+                    };
+
+                    // Calculer les deux trajets
+                    let totalDistance = 0;
+                    let totalDuration = 0;
+
+                    directionsService.route(requestGo, (resultGo, statusGo) => {
+                        if (statusGo === 'OK') {
+                            directionsRenderer.setDirections(resultGo);
+                            
+                            resultGo.routes[0].legs.forEach(leg => {
+                                totalDistance += leg.distance.value / 1000;
+                                totalDuration += leg.duration.value / 60;
+                            });
+
+                            // Puis calculer le trajet retour
+                            directionsService.route(requestReturn, (resultReturn, statusReturn) => {
+                                if (statusReturn === 'OK') {
+                                    directionsRendererReturn.setDirections(resultReturn);
+                                    
+                                    resultReturn.routes[0].legs.forEach(leg => {
+                                        totalDistance += leg.distance.value / 1000;
+                                        totalDuration += leg.duration.value / 60;
+                                    });
+
+                                    document.getElementById('totalDistance').textContent = totalDistance.toFixed(1) + ' km';
+                                    document.getElementById('estimatedTime').textContent = formatTime(totalDuration);
+                                }
+                            });
+                        }
+                    });
+                } else {
+                    // Pas de retour au dépôt OU un seul arrêt : trajet simple en vert
+                    directionsRendererReturn.setDirections({routes: []}); // Effacer le trajet retour
+                    
+                    const waypoints = optimizedRoute.slice(1, returnToDepot ? -1 : optimizedRoute.length).map(d => ({
+                        location: { lat: d.lat, lng: d.lng },
+                        stopover: true
+                    }));
+
+                    const request = {
+                        origin: { lat: optimizedRoute[0].lat, lng: optimizedRoute[0].lng },
+                        destination: returnToDepot ? 
+                            { lat: optimizedRoute[0].lat, lng: optimizedRoute[0].lng } : 
+                            { lat: optimizedRoute[optimizedRoute.length - 1].lat, lng: optimizedRoute[optimizedRoute.length - 1].lng },
+                        waypoints: waypoints,
+                        travelMode: 'DRIVING'
+                    };
+
+                    directionsService.route(request, (result, status) => {
+                        if (status === 'OK') {
+                            directionsRenderer.setDirections(result);
+                            
+                            let totalDistance = 0;
+                            let totalDuration = 0;
+                            result.routes[0].legs.forEach(leg => {
+                                totalDistance += leg.distance.value / 1000;
+                                totalDuration += leg.duration.value / 60;
+                            });
+
+                            document.getElementById('totalDistance').textContent = totalDistance.toFixed(1) + ' km';
+                            document.getElementById('estimatedTime').textContent = formatTime(totalDuration);
+                        }
+                    });
+                }
+            }
+
+            updateRouteOrder();
+            updateUI();
+            
+            // Afficher la légende si retour au dépôt activé
+            const legend = document.getElementById('mapLegend');
+            if (returnToDepot && optimizedRoute.length > 2) {
+                legend.classList.remove('hidden');
+            } else {
+                legend.classList.add('hidden');
+            }
+        }
+
+        function optimizeGroup(startPoint, stops) {
+            if (stops.length === 0) return [];
+            
+            const route = [];
+            const remaining = [...stops];
+            let current = startPoint;
+
+            while (remaining.length > 0) {
+                let nearest = remaining[0];
+                let minDist = calculateDistance(current, nearest);
+
+                for (let i = 1; i < remaining.length; i++) {
+                    const dist = calculateDistance(current, remaining[i]);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        nearest = remaining[i];
+                    }
+                }
+
+                route.push(nearest);
+                remaining.splice(remaining.indexOf(nearest), 1);
+                current = nearest;
+            }
+
+            return route;
+        }
+
+        function updateRouteOrder() {
+            if (!isOptimized || optimizedRoute.length < 2) {
+                document.getElementById('routeOrderPanel').classList.add('hidden');
+                return;
+            }
+
+            document.getElementById('routeOrderPanel').classList.remove('hidden');
+            const list = document.getElementById('routeOrderList');
+            list.innerHTML = '';
+
+            optimizedRoute.forEach((delivery, index) => {
+                if (index === 0 || (index === optimizedRoute.length - 1 && delivery.isDepot)) {
+                    // Skip depot at start and end
+                    return;
+                }
+
+                const div = document.createElement('div');
+                const priorityColors = {
+                    high: 'border-red-500 bg-red-50',
+                    normal: 'border-purple-500 bg-white',
+                    low: 'border-green-500 bg-green-50'
+                };
+                const priorityBadges = {
+                    high: '<span class="text-xs bg-red-500 text-white px-2 py-1 rounded-full font-semibold">🔴 HAUTE</span>',
+                    normal: '<span class="text-xs bg-gray-400 text-white px-2 py-1 rounded-full font-semibold">⚪ NORMALE</span>',
+                    low: '<span class="text-xs bg-green-500 text-white px-2 py-1 rounded-full font-semibold">🟢 BASSE</span>'
+                };
+                
+                div.className = `rounded-lg p-3 border-l-4 shadow-sm ${priorityColors[delivery.priority] || priorityColors.normal}`;
+                
+                const actualIndex = index;
+                
+                div.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-3 flex-1">
+                            <div class="w-10 h-10 rounded-full bg-purple-600 text-white flex items-center justify-center font-bold text-lg">
+                                ${actualIndex}
+                            </div>
+                            ${delivery.photo ? `
+                                <img src="${delivery.photo}" class="w-16 h-16 object-cover rounded border-2 border-purple-300 cursor-pointer" onclick="showPhotoModal('${delivery.photo}')" title="Cliquez pour agrandir"/>
+                            ` : ''}
+                            <div class="flex-1">
+                                <div class="font-semibold text-gray-800 flex items-center gap-2 flex-wrap">
+                                    <span class="text-sm bg-purple-100 text-purple-700 px-2 py-1 rounded">${delivery.packageId}</span>
+                                    ${priorityBadges[delivery.priority] || priorityBadges.normal}
+                                    ${delivery.photo ? '<span class="text-sm">📷</span>' : ''}
+                                </div>
+                                <div class="text-sm text-gray-600 mt-1">${delivery.address}</div>
+                            </div>
+                        </div>
+                        ${actualIndex === 1 ? '<span class="text-xs bg-green-500 text-white px-2 py-1 rounded-full font-semibold ml-2">1ER ARRÊT</span>' : ''}
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function resetAll() {
+            if (!confirm(t('confirm_clear'))) return;
+            
+            deliveries = [deliveries[0]]; // Garder seulement le dépôt
+            optimizedRoute = [];
+            isOptimized = false;
+            directionsRenderer.setDirections({routes: []});
+            directionsRendererReturn.setDirections({routes: []});
+            if (isNavigating) stopNavigation();
+            document.getElementById('batchAddresses').value = '';
+            updateUI();
+        }
+
+        function startNavigation() {
+            if (!isOptimized || optimizedRoute.length < 2) {
+                alert(t('add_deliveries_first'));
+                return;
+            }
+
+            if (!navigator.geolocation) {
+                alert(t('geolocation_not_supported'));
+                return;
+            }
+
+            // Capturer le nom de la tournée
+            currentRouteName = document.getElementById('routeName').value.trim();
+            if (!currentRouteName) {
+                currentRouteName = `Tournée ${new Date().toLocaleDateString('fr-FR')} - ${new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'})}`;
+            }
+
+            isNavigating = true;
+            currentStopIndex = 1;
+            skippedStops = [];
+            currentRouteStartTime = new Date();
+            lastPosition = null;
+            lastPositionTime = null;
+            
+            // Afficher les overlays au lieu du panneau
+            document.getElementById('navigationOverlayTop').style.display = 'block';
+            document.getElementById('navigationOverlayBottom').style.display = 'block';
+            document.getElementById('gpsStatus').classList.remove('hidden');
+            document.getElementById('gpsStatus').classList.add('pulse');
+
+            watchId = navigator.geolocation.watchPosition(
+                updatePosition,
+                handleLocationError,
+                { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+            );
+
+            updateNavigationUI();
+        }
+
+        function stopNavigation() {
+            if (isNavigating && currentRouteStartTime) {
+                saveToHistory();
+            }
+            
+            isNavigating = false;
+            if (watchId) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+            }
+            
+            // Masquer les overlays et la vitesse
+            document.getElementById('navigationOverlayTop').style.display = 'none';
+            document.getElementById('navigationOverlayBottom').style.display = 'none';
+            document.getElementById('gpsStatus').classList.add('hidden');
+            document.getElementById('gpsStatus').classList.remove('pulse');
+            document.getElementById('headerSpeed').classList.add('hidden');
+            
+            currentPositionMarker.setVisible(false);
+            currentStopIndex = 0;
+            currentRouteStartTime = null;
+            currentRouteName = '';
+            lastPosition = null;
+            lastPositionTime = null;
+            
+            // Réinitialiser le champ de nom de tournée
+            document.getElementById('routeName').value = '';
+            
+            // Réafficher la section de navigation
+            updateUI();
+        }
+
+        function skipCurrentStop() {
+            if (!isNavigating || currentStopIndex >= optimizedRoute.length - 1) {
+                return;
+            }
+
+            const skippedStop = optimizedRoute[currentStopIndex];
+            skippedStops.push({
+                stop: skippedStop,
+                time: new Date().toLocaleTimeString('fr-FR')
+            });
+
+            if (confirm(`${t('confirm_skip')} "${skippedStop.address}" ?\n${t('you_can_return')}`)) {
+                currentStopIndex++;
+                updateNavigationUI();
+                
+                if (currentStopIndex >= optimizedRoute.length - 1) {
+                    const msg = `🎉 ${t('tour_complete')}\n\n` + 
+                          (skippedStops.length > 0 ? 
+                           `${t('skipped_stops_count')} ${skippedStops.length}` : 
+                           t('all_stops_done'));
+                    alert(msg);
+                    stopNavigation();
+                }
+            }
+        }
+
+        function updatePosition(position) {
+            const newPosition = {
+                lat: position.coords.latitude,
+                lng: position.coords.longitude
+            };
+
+            // Calculer la vitesse
+            let speed = 0;
+            if (lastPosition && lastPositionTime) {
+                const distance = calculateDistance(lastPosition, newPosition) * 1000; // en mètres
+                const timeElapsed = (Date.now() - lastPositionTime) / 1000; // en secondes
+                if (timeElapsed > 0) {
+                    speed = (distance / timeElapsed) * 3.6; // km/h
+                    // Lisser la vitesse pour éviter les variations brusques
+                    if (speed > 150) speed = 0; // Ignorer les valeurs aberrantes
+                }
+            }
+
+            // Utiliser la vitesse du GPS si disponible
+            if (position.coords.speed !== null && position.coords.speed >= 0) {
+                speed = position.coords.speed * 3.6; // Convertir m/s en km/h
+            }
+
+            currentPosition = newPosition;
+            lastPosition = newPosition;
+            lastPositionTime = Date.now();
+
+            currentPositionMarker.setPosition(currentPosition);
+            currentPositionMarker.setVisible(true);
+            
+            // Mettre à jour la vitesse dans le header avec couleur selon vitesse
+            const headerSpeedEl = document.getElementById('headerSpeed');
+            const speedValue = Math.round(speed);
+            document.getElementById('headerSpeedValue').innerHTML = `<span>${speedValue}</span><span class="text-lg">km/h</span>`;
+            
+            // Changer la couleur selon la vitesse
+            headerSpeedEl.classList.remove('speed-slow', 'speed-medium', 'speed-fast');
+            if (speed < 30) {
+                headerSpeedEl.classList.add('speed-slow'); // Vert - circulation lente
+            } else if (speed < 70) {
+                headerSpeedEl.classList.add('speed-medium'); // Orange - vitesse normale
+            } else {
+                headerSpeedEl.classList.add('speed-fast'); // Rouge - vitesse élevée
+            }
+            
+            if (isNavigating) {
+                headerSpeedEl.classList.remove('hidden');
+            }
+            
+            if (isNavigating) {
+                map.panTo(currentPosition);
+                checkArrival();
+                updateNavigationUI(speed);
+            }
+        }
+
+        function handleLocationError(error) {
+            console.error('Erreur GPS:', error);
+            alert(t('no_gps_position'));
+        }
+
+        function checkArrival() {
+            if (!currentPosition || currentStopIndex >= optimizedRoute.length - 1) return;
+
+            const nextStop = optimizedRoute[currentStopIndex];
+            const distance = calculateDistance(currentPosition, nextStop);
+
+            if (distance < 0.05) {
+                const msg = `${t('arrived_at')} ${nextStop.address}\n\n${t('what_to_do')}`;
+                const options = confirm(msg + '\n\nOK = ' + t('continue') + '\n' + t('cancel') + ' = ' + t('skip_button'));
+                
+                if (options) {
+                    // Continuer normalement
+                    currentStopIndex++;
+                    updateNavigationUI();
+                    
+                    if (currentStopIndex >= optimizedRoute.length - 1) {
+                        const completeMsg = `🎉 ${t('tour_complete')}\n\n` + 
+                              (skippedStops.length > 0 ? 
+                               `${t('skipped_stops_count')} ${skippedStops.length}` : 
+                               t('all_stops_done'));
+                        alert(completeMsg);
+                        stopNavigation();
+                    }
+                } else {
+                    // Passer l'arrêt
+                    skipCurrentStop();
+                }
+            }
+        }
+
+        function formatTime(minutes) {
+            const totalSeconds = Math.round(minutes * 60);
+            const hours = Math.floor(totalSeconds / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+            
+            if (hours > 0) {
+                return `${hours}h ${mins.toString().padStart(2, '0')}m ${secs.toString().padStart(2, '0')}s`;
+            } else if (mins > 0) {
+                return `${mins}m ${secs.toString().padStart(2, '0')}s`;
+            } else {
+                return `${secs}s`;
+            }
+        }
+
+        function updateNavigationUI(speed = 0) {
+            if (!currentPosition || !isNavigating) return;
+
+            const nextStop = optimizedRoute[currentStopIndex];
+            const remainingStops = optimizedRoute.length - currentStopIndex - 1;
+            const distanceToNext = calculateDistance(currentPosition, nextStop);
+
+            let totalRemaining = 0;
+            for (let i = currentStopIndex; i < optimizedRoute.length - 1; i++) {
+                totalRemaining += calculateDistance(optimizedRoute[i], optimizedRoute[i + 1]);
+            }
+
+            // Mettre à jour les éléments des overlays
+            document.getElementById('activeRouteName2').textContent = currentRouteName;
+            document.getElementById('navStopProgress').textContent = `Arrêt ${currentStopIndex}/${optimizedRoute.length - 2}`;
+            document.getElementById('navInstruction2').textContent = `Direction : ${nextStop.address}`;
+            document.getElementById('navNextAddress2').textContent = `📍 ${nextStop.packageId ? nextStop.packageId + ' - ' : ''}${nextStop.address}`;
+            
+            document.getElementById('navDistanceRemaining2').textContent = totalRemaining.toFixed(1) + ' km';
+            document.getElementById('navTimeRemaining2').textContent = formatTime(totalRemaining * 2);
+            document.getElementById('navStopsRemaining2').textContent = remainingStops;
+            document.getElementById('currentSpeed').textContent = Math.round(speed) + ' km/h';
+
+            // Mettre à jour les anciens éléments (pour compatibilité)
+            if (document.getElementById('activeRouteName')) {
+                document.getElementById('activeRouteName').textContent = currentRouteName;
+            }
+            if (document.getElementById('navInstruction')) {
+                document.getElementById('navInstruction').textContent = `Direction : ${nextStop.address}`;
+            }
+            if (document.getElementById('navNextStop')) {
+                document.getElementById('navNextStop').textContent = `Arrêt ${currentStopIndex} sur ${optimizedRoute.length - 2}`;
+            }
+            if (document.getElementById('navDistanceRemaining')) {
+                document.getElementById('navDistanceRemaining').textContent = totalRemaining.toFixed(1) + ' km';
+            }
+            if (document.getElementById('navTimeRemaining')) {
+                document.getElementById('navTimeRemaining').textContent = Math.round(totalRemaining * 2) + ' min';
+            }
+            if (document.getElementById('navStopsRemaining')) {
+                document.getElementById('navStopsRemaining').textContent = remainingStops;
+            }
+            if (document.getElementById('navNextAddress')) {
+                document.getElementById('navNextAddress').textContent = nextStop.address;
+            }
+        }
+
+        function updateMap() {
+            markers.forEach(marker => marker.setMap(null));
+            markers = [];
+
+            deliveries.forEach((delivery, index) => {
+                const marker = new google.maps.Marker({
+                    position: { lat: delivery.lat, lng: delivery.lng },
+                    map: map,
+                    label: {
+                        text: delivery.isDepot ? '🏭' : String(isOptimized ? optimizedRoute.indexOf(delivery) : index),
+                        color: 'white',
+                        fontWeight: 'bold'
+                    },
+                    icon: {
+                        path: google.maps.SymbolPath.CIRCLE,
+                        scale: delivery.isDepot ? 12 : 10,
+                        fillColor: delivery.isDepot ? '#2563eb' : (isOptimized ? '#10b981' : '#6b7280'),
+                        fillOpacity: 1,
+                        strokeColor: 'white',
+                        strokeWeight: 2
+                    },
+                    title: delivery.address
+                });
+
+                const infowindow = new google.maps.InfoWindow({
+                    content: `<div class="p-2"><strong>${delivery.address}</strong></div>`
+                });
+
+                marker.addListener('click', () => {
+                    infowindow.open(map, marker);
+                });
+
+                markers.push(marker);
+            });
+
+            if (deliveries.length > 0) {
+                const bounds = new google.maps.LatLngBounds();
+                deliveries.forEach(d => bounds.extend({ lat: d.lat, lng: d.lng }));
+                map.fitBounds(bounds);
+            }
+        }
+
+        function updateUI() {
+            updateDeliveryList();
+            updateMap();
+            updateStats();
+            updateRouteOrder();
+            
+            document.getElementById('deliveryCount').textContent = deliveries.length;
+            
+            // Afficher la section de navigation si optimisé et pas en cours de navigation
+            const navSection = document.getElementById('navigationSection');
+            if (isOptimized && deliveries.length >= 2 && !isNavigating) {
+                navSection.classList.remove('hidden');
+            } else {
+                navSection.classList.add('hidden');
+            }
+        }
+
+        function updateDeliveryList() {
+            const list = document.getElementById('deliveryList');
+            list.innerHTML = '';
+
+            deliveries.forEach((delivery, index) => {
+                const div = document.createElement('div');
+                div.className = `flex items-center justify-between p-3 rounded-lg ${
+                    delivery.isDepot 
+                        ? 'bg-blue-100 border border-blue-300' 
+                        : 'bg-white border border-gray-200'
+                }`;
+
+                const orderNum = isOptimized && !delivery.isDepot 
+                    ? optimizedRoute.indexOf(delivery) 
+                    : index;
+
+                const priorityIcons = {
+                    high: '🔴',
+                    normal: '⚪',
+                    low: '🟢'
+                };
+
+                div.innerHTML = `
+                    <div class="flex items-center gap-3 flex-1">
+                        <div class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${
+                            delivery.isDepot 
+                                ? 'bg-blue-600 text-white' 
+                                : isOptimized && optimizedRoute.includes(delivery)
+                                ? 'bg-green-600 text-white'
+                                : 'bg-gray-300 text-gray-700'
+                        }">
+                            ${delivery.isDepot ? '🏭' : orderNum}
+                        </div>
+                        ${!delivery.isDepot && delivery.photo ? `
+                            <img src="${delivery.photo}" class="w-12 h-12 object-cover rounded border-2 border-purple-300 cursor-pointer" onclick="showPhotoModal('${delivery.photo}')" title="Cliquez pour agrandir"/>
+                        ` : ''}
+                        <div class="flex-1">
+                            ${!delivery.isDepot && delivery.packageId ? `
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="text-xs font-semibold text-blue-600">${delivery.packageId}</span>
+                                    <span class="text-xs">${priorityIcons[delivery.priority] || '⚪'}</span>
+                                    ${delivery.photo ? '<span class="text-xs">📷</span>' : ''}
+                                </div>
+                            ` : ''}
+                            <span class="text-sm font-medium text-gray-800">${delivery.address}</span>
+                        </div>
+                    </div>
+                    ${!delivery.isDepot ? `
+                        <button onclick="removeDelivery(${delivery.id})" class="text-red-500 hover:text-red-700 p-1">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            </svg>
+                        </button>
+                    ` : ''}
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function updateStats() {
+            const statsPanel = document.getElementById('statsPanel');
+            
+            if (isOptimized && optimizedRoute.length > 1) {
+                document.getElementById('pointsCount').textContent = deliveries.length - 1;
+                statsPanel.classList.remove('hidden');
+            } else {
+                statsPanel.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('addressInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                addDelivery();
+            }
+        });
+
+        document.getElementById('packageId').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('addressInput').focus();
+            }
+        });
+
+        document.getElementById('depotInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                changeDepot();
+            }
+        });
+
+        document.getElementById('returnToDepot').addEventListener('change', () => {
+            if (isOptimized) {
+                manualOptimize();
+            }
+        });
+
+        document.getElementById('usePriority').addEventListener('change', () => {
+            if (isOptimized) {
+                manualOptimize();
+            }
+        });
+
+        // Tab Management
+        function switchTab(tab) {
+            if (tab === 'map') {
+                document.getElementById('mapContent').classList.remove('hidden');
+                document.getElementById('historyContent').classList.add('hidden');
+                document.getElementById('mapTab').className = 'flex-1 py-3 rounded-lg font-semibold transition flex items-center justify-center gap-2 bg-blue-600 text-white';
+                document.getElementById('historyTab').className = 'flex-1 py-3 rounded-lg font-semibold transition flex items-center justify-center gap-2 bg-gray-200 text-gray-700 hover:bg-gray-300';
+            } else {
+                document.getElementById('mapContent').classList.add('hidden');
+                document.getElementById('historyContent').classList.remove('hidden');
+                document.getElementById('mapTab').className = 'flex-1 py-3 rounded-lg font-semibold transition flex items-center justify-center gap-2 bg-gray-200 text-gray-700 hover:bg-gray-300';
+                document.getElementById('historyTab').className = 'flex-1 py-3 rounded-lg font-semibold transition flex items-center justify-center gap-2 bg-blue-600 text-white';
+                loadHistory();
+            }
+        }
+
+        // History Management
+        async function saveToHistory() {
+            const endTime = new Date();
+            const duration = Math.round((endTime - currentRouteStartTime) / 1000 / 60); // minutes
+            
+            const historyItem = {
+                id: Date.now(),
+                routeName: currentRouteName,
+                date: currentRouteStartTime.toLocaleDateString('fr-FR'),
+                startTime: currentRouteStartTime.toLocaleTimeString('fr-FR'),
+                endTime: endTime.toLocaleTimeString('fr-FR'),
+                duration: duration,
+                totalStops: optimizedRoute.length - 2, // Sans le dépôt début et fin
+                completedStops: currentStopIndex - 1,
+                skippedStops: skippedStops.length,
+                distance: document.getElementById('totalDistance').textContent,
+                depot: deliveries.find(d => d.isDepot).address,
+                stops: optimizedRoute.filter(d => !d.isDepot).map(d => ({
+                    packageId: d.packageId,
+                    address: d.address,
+                    priority: d.priority,
+                    photo: d.photo
+                })),
+                skipped: skippedStops
+            };
+
+            try {
+                // Charger l'historique existant
+                let history = [];
+                try {
+                    const result = await window.storage.get('route-history');
+                    if (result && result.value) {
+                        history = JSON.parse(result.value);
+                    }
+                } catch (e) {
+                    // Pas d'historique existant, on commence avec un tableau vide
+                    history = [];
+                }
+
+                // Ajouter le nouveau trajet
+                history.unshift(historyItem);
+                
+                // Garder seulement les 50 derniers
+                if (history.length > 50) {
+                    history = history.slice(0, 50);
+                }
+
+                // Sauvegarder
+                await window.storage.set('route-history', JSON.stringify(history));
+                
+            } catch (error) {
+                console.error('Erreur lors de la sauvegarde:', error);
+            }
+        }
+
+        async function loadHistory() {
+            const historyList = document.getElementById('historyList');
+            
+            try {
+                const result = await window.storage.get('route-history');
+                
+                if (!result || !result.value) {
+                    historyList.innerHTML = `
+                        <div class="text-center py-12 text-gray-500">
+                            <svg class="w-16 h-16 mx-auto mb-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                            <p class="text-lg font-semibold">Aucun historique</p>
+                            <p class="text-sm mt-2">Vos trajets effectués apparaîtront ici</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const history = JSON.parse(result.value);
+                
+                if (history.length === 0) {
+                    historyList.innerHTML = `
+                        <div class="text-center py-12 text-gray-500">
+                            <svg class="w-16 h-16 mx-auto mb-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                            <p class="text-lg font-semibold">Aucun historique</p>
+                            <p class="text-sm mt-2">Vos trajets effectués apparaîtront ici</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                historyList.innerHTML = history.map((item, index) => `
+                    <div class="bg-white rounded-lg p-4 border-2 border-gray-200 shadow-sm hover:shadow-md transition">
+                        <div class="flex justify-between items-start mb-3">
+                            <div class="flex-1">
+                                <div class="flex items-center gap-2 flex-wrap mb-2">
+                                    <h3 class="text-xl font-bold text-purple-700">${item.routeName || 'Tournée sans nom'}</h3>
+                                    <span class="text-xs bg-gray-200 text-gray-600 px-2 py-1 rounded-full">#${history.length - index}</span>
+                                </div>
+                                <div class="flex items-center gap-2 text-sm text-gray-600">
+                                    <span class="bg-blue-100 text-blue-700 px-2 py-1 rounded">${item.date}</span>
+                                    <span>🕐 ${item.startTime} - ${item.endTime}</span>
+                                    <span class="bg-green-100 text-green-700 px-2 py-1 rounded font-semibold">${formatTime(item.duration)}</span>
+                                </div>
+                            </div>
+                            <button onclick="deleteHistoryItem(${item.id})" class="text-red-500 hover:text-red-700 p-1">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                </svg>
+                            </button>
+                        </div>
+                        
+                        <div class="grid grid-cols-4 gap-3 mb-3 text-center">
+                            <div class="bg-green-50 rounded-lg p-2">
+                                <div class="text-xs text-gray-600">Livraisons</div>
+                                <div class="text-lg font-bold text-green-600">${item.completedStops}</div>
+                            </div>
+                            <div class="bg-yellow-50 rounded-lg p-2">
+                                <div class="text-xs text-gray-600">Passés</div>
+                                <div class="text-lg font-bold text-yellow-600">${item.skippedStops}</div>
+                            </div>
+                            <div class="bg-blue-50 rounded-lg p-2">
+                                <div class="text-xs text-gray-600">Distance</div>
+                                <div class="text-lg font-bold text-blue-600">${item.distance}</div>
+                            </div>
+                            <div class="bg-purple-50 rounded-lg p-2">
+                                <div class="text-xs text-gray-600">Total</div>
+                                <div class="text-lg font-bold text-purple-600">${item.totalStops}</div>
+                            </div>
+                        </div>
+
+                        <div class="text-xs text-gray-600 mb-2">
+                            🏠 Départ: ${item.depot}
+                        </div>
+
+                        <details class="text-sm">
+                            <summary class="cursor-pointer text-blue-600 hover:text-blue-700 font-medium">
+                                Voir les ${item.stops.length} arrêts
+                            </summary>
+                            <div class="mt-2 space-y-1 max-h-48 overflow-y-auto">
+                                ${item.stops.map((stop, i) => `
+                                    <div class="flex items-center gap-2 p-2 bg-gray-50 rounded text-xs">
+                                        <span class="font-bold text-gray-700">${i + 1}.</span>
+                                        ${stop.photo ? `<img src="${stop.photo}" class="w-8 h-8 object-cover rounded cursor-pointer border border-gray-300" onclick="showPhotoModal('${stop.photo}')" title="Cliquez pour agrandir"/>` : ''}
+                                        <span class="font-semibold text-blue-600">${stop.packageId}</span>
+                                        <span class="flex-1 text-gray-700">${stop.address}</span>
+                                        <span>${stop.priority === 'high' ? '🔴' : stop.priority === 'low' ? '🟢' : '⚪'}</span>
+                                        ${stop.photo ? '<span>📷</span>' : ''}
+                                    </div>
+                                `).join('')}
+                            </div>
+                            ${item.skipped.length > 0 ? `
+                                <div class="mt-2 p-2 bg-yellow-50 rounded">
+                                    <div class="font-semibold text-yellow-800 text-xs mb-1">Arrêts passés:</div>
+                                    ${item.skipped.map(s => `
+                                        <div class="text-xs text-yellow-700">• ${s.stop.packageId} - ${s.stop.address} (${s.time})</div>
+                                    `).join('')}
+                                </div>
+                            ` : ''}
+                        </details>
+                    </div>
+                `).join('');
+                
+            } catch (error) {
+                console.error('Erreur lors du chargement:', error);
+                historyList.innerHTML = `
+                    <div class="text-center py-12 text-red-500">
+                        <p class="text-lg font-semibold">Erreur de chargement</p>
+                        <p class="text-sm mt-2">${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+
+        async function deleteHistoryItem(id) {
+            if (!confirm(t('delete_route'))) return;
+            
+            try {
+                const result = await window.storage.get('route-history');
+                if (result && result.value) {
+                    let history = JSON.parse(result.value);
+                    history = history.filter(item => item.id !== id);
+                    await window.storage.set('route-history', JSON.stringify(history));
+                    loadHistory();
+                }
+            } catch (error) {
+                console.error('Erreur lors de la suppression:', error);
+                alert(t('voice_error'));
+            }
+        }
+
+        async function clearHistory() {
+            if (!confirm(t('delete_all_history'))) return;
+            
+            try {
+                await window.storage.set('route-history', JSON.stringify([]));
+                loadHistory();
+            } catch (error) {
+                console.error('Erreur:', error);
+                alert(t('voice_error'));
+            }
+        }
+
+        window.addEventListener('load', () => {
+            const apiKey = loadApiKey();
+            
+            // Charger les préférences
+            loadPreferences();
+            
+            // Initialiser la reconnaissance vocale
+            initVoiceRecognition();
+            initBatchVoiceRecognition();
+            
+            if (!apiKey) {
+                document.getElementById('map').innerHTML = `
+                    <div class="flex items-center justify-center h-full bg-gray-100">
+                        <div class="text-center p-6">
+                            <svg class="w-16 h-16 mx-auto text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path>
+                            </svg>
+                            <h3 class="text-xl font-semibold mb-2">Configuration requise</h3>
+                            <p class="text-gray-600 mb-4">Veuillez configurer votre clé API Google Maps</p>
+                            <button onclick="showApiKeyModal()" class="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700">
+                                Configurer
+                            </button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            const script = document.createElement('script');
+            script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places&callback=initMap`;
+            script.async = true;
+            script.defer = true;
+            document.head.appendChild(script);
+            
+            // Charger l'historique initial
+            loadHistory();
+        });
+
+        updateUI();
+    </script>
+    
+    <!-- Copyright Footer -->
+    <footer style="text-align: center; padding: 20px; color: #666; font-size: 12px; background: linear-gradient(to top, #f8f9fa, transparent);">
+        <p style="margin: 0;">© 2026 <strong>David Heringuez</strong> - Tous droits réservés</p>
+        <p style="margin: 5px 0 0 0; font-size: 11px;">Optimisateur de Circuit de Livraison v2.0</p>
+    </footer>
+</body>
+</html>
